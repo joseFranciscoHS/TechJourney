@@ -1,0 +1,74 @@
+\begin{thebibliography}{10}
+\expandafter\ifx\csname url\endcsname\relax
+  \def\url#1{\texttt{#1}}\fi
+\expandafter\ifx\csname urlprefix\endcsname\relax\def\urlprefix{URL }\fi
+\expandafter\ifx\csname href\endcsname\relax
+  \def\href#1#2{#2} \def\path#1{#1}\fi
+
+\bibitem{dwimri}
+D.~Le~Bihan, J.-F. Mangin, C.~Poupon, C.~A. Clark, S.~Pappata, N.~Molko,
+  H.~Chabriat, Diffusion tensor imaging: Concepts and applications, Journal of
+  Magnetic Resonance Imaging: An Official Journal of the International Society
+  for Magnetic Resonance in Medicine 13~(4) (2001) 534--546.
+
+\bibitem{fadnavis2020patch2self}
+S.~Fadnavis, J.~Batson, E.~Garyfallidis, {Patch2Self}: denoising diffusion
+  {MRI} with self-supervised learning, Advances in neural information
+  processing systems 33 (2020) 16293--16303.
+
+\bibitem{kang2024mds2s}
+B.~Kang, W.~Lee, H.~Seo, H.-Y. Heo, H.~Park, Self-supervised learning for
+  denoising of multidimensional {MRI} data, Magnetic resonance in medicine
+  92~(5) (2024) 1980--1994.
+
+\bibitem{self2self}
+Y.~Quan, M.~Chen, T.~Pang, H.~Ji, {Self2Self} with dropout: Learning
+  self-supervised denoising from single image, in: 2020 IEEE/CVF Conference on
+  Computer Vision and Pattern Recognition (CVPR), IEEE, 2020, pp. 1887--1895.
+
+\bibitem{gurrola2024drcnet}
+J.~Gurrola-Ramos, T.~Alarcon, O.~Dalmau, J.~V. Manj{\'o}n, {MRI Rician} noise
+  reduction using recurrent convolutional neural networks, IEEE Access 12
+  (2024) 128272--128284.
+
+\bibitem{restormer}
+S.~W. Zamir, A.~Arora, S.~Khan, M.~Hayat, F.~S. Khan, M.-H. Yang, Restormer:
+  Efficient transformer for high-resolution image restoration, in: 2022
+  IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), IEEE,
+  2022, pp. 5718--5729.
+
+\bibitem{veraart2016mppca}
+J.~Veraart, D.~S. Novikov, D.~Christiaens, B.~Ades-Aron, J.~Sijbers,
+  E.~Fieremans, Denoising of diffusion {MRI} using random matrix theory,
+  Neuroimage 142 (2016) 394--406.
+
+\bibitem{jinvariance}
+J.~Batson, L.~Royer, {Noise2Self}: Blind denoising by self-supervision, in:
+  International conference on machine learning, PMLR, 2019, pp. 524--533.
+
+\bibitem{perrone2016dbrain}
+D.~Perrone, B.~Jeurissen, J.~Aelterman, T.~Roine, J.~Sijbers, A.~Pizurica,
+  A.~Leemans, W.~Philips, {D-BRAIN}: Anatomically accurate simulated diffusion
+  {MRI} brain data, PloS one 11~(3) (2016) e0149778.
+
+\bibitem{rokem2015accuracy}
+A.~Rokem, J.~D. Yeatman, F.~Pestilli, K.~N. Kay, A.~Mezer, S.~Van Der~Walt,
+  B.~A. Wandell, Evaluating the accuracy of diffusion mri models in white
+  matter, PloS one 10~(4) (2015) e0123272.
+
+\bibitem{garyfallidis2014dipy}
+E.~Garyfallidis, M.~Brett, B.~Amirbekian, A.~Rokem, S.~Van Der~Walt,
+  M.~Descoteaux, I.~Nimmo-Smith, D.~Contributors, Dipy, a library for the
+  analysis of diffusion {MRI} data, Frontiers in neuroinformatics 8 (2014) 8.
+
+\bibitem{perez2018film}
+E.~Perez, F.~Strub, H.~De~Vries, V.~Dumoulin, A.~Courville, {FiLM}: Visual
+  reasoning with a general conditioning layer, in: Proceedings of the AAAI
+  conference on artificial intelligence, Vol.~32, 2018.
+
+\bibitem{vanderwalt2014skimage}
+S.~Van~der Walt, J.~L. Sch{\"o}nberger, J.~Nunez-Iglesias, F.~Boulogne, J.~D.
+  Warner, N.~Yager, E.~Gouillart, T.~Yu, Scikit-image: Image processing in
+  python, PeerJ 2 (2014) e453.
+
+\end{thebibliography}

@@ -1,0 +1,49 @@
+This is BibTeX, Version 0.99d (TeX Live 2022)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: Sepulveda_dwmri_restormer.aux
+The style file: elsarticle-num.bst
+Database file #1: references.bib
+Warning--can't use both volume and number fields in perez2018film
+Warning--empty pages in perez2018film
+You've used 13 entries,
+            2952 wiz_defined-function locations,
+            756 strings with 8337 characters,
+and the built_in function-call counts, 4951 in all, are:
+= -- 431
+> -- 232
+< -- 4
++ -- 86
+- -- 73
+* -- 381
+:= -- 699
+add.period$ -- 13
+call.type$ -- 13
+change.case$ -- 13
+chr.to.int$ -- 0
+cite$ -- 15
+duplicate$ -- 147
+empty$ -- 511
+format.name$ -- 86
+if$ -- 1230
+int.to.chr$ -- 0
+int.to.str$ -- 13
+missing$ -- 13
+newline$ -- 47
+num.names$ -- 13
+pop$ -- 87
+preamble$ -- 1
+purify$ -- 0
+quote$ -- 0
+skip$ -- 293
+stack$ -- 0
+substring$ -- 336
+swap$ -- 42
+text.length$ -- 4
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 0
+warning$ -- 2
+while$ -- 36
+width$ -- 15
+write$ -- 115
+(There were 2 warnings)

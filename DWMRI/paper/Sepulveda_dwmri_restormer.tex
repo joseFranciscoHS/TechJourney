@@ -29,7 +29,7 @@
   \address[inst1]{Centro de Investigacion en Matematicas, Guanajuato, Mexico}
 
   \begin{abstract}
-    Diffusion-weighted magnetic resonance imaging (DW-MRI) provides clinically and scientifically valuable measures of brain tissue microstructure, but its reliability is limited by low signal-to-noise ratio, acquisition-dependent noise, and the cost of repeated measurements. Self-supervised denoising is therefore attractive because clean reference images are rarely available. This study evaluates Hybrid Random Gradient Subset (Hybrid RGS), an architecture-agnostic framework designed to preserve denoising performance with limited angular context by combining non-target diffusion information with voxel-wise masking of the target volume. Each training and inference sample contains one masked target and only $K-1$ randomly sampled non-target gradients, with $K\ll G$, rather than conditioning simultaneously on many or all available directions. This reduced per-sample gradient requirement limits input dimensionality while exposing the model to diverse angular contexts across iterations. We instantiate Hybrid RGS with recurrent-convolutional, transformer-style, and independent lightweight two-dimensional backbones to assess whether the same sampling-and-masking objective transfers across architectures rather than to identify a single superior model. On D-Brain data corrupted with synthetic Rician noise, Hybrid RGS substantially improves upon Patch2Self and MD-S2S in image-domain region-of-interest (ROI) metrics, whereas MP-PCA remains a strong baseline for fractional anisotropy (FA) preservation. Ablations show that random gradient sampling outperforms sequential windows in ROI PSNR. A fixed cross-model setting of $K=16$ favors DRCNet, while Restormer attains its best $K$-sweep result at $K=10$ (PSNR-ROI $=26.60$~dB), indicating that no single $K$ is optimal across backbones. FiLM conditioning improves full-volume PSNR but slightly reduces ROI PSNR and is therefore treated as exploratory. Independent Plain-CNN-2D and Res-CNN-2D experiments demonstrate that Hybrid RGS can perform strongly with inexpensive slice-wise backbones, but these models are not architectural counterparts of DRCNet or Restormer. Within the controlled Restormer family comparison at $K=16$, the original two-dimensional Restormer formulation outperforms baseline Restormer3D in PSNR-ROI, SSIM-ROI, and FA-MAE. Scaling Restormer3D from approximately $0.18$ million to $2.1$ million parameters improves PSNR-ROI and achieves the best SSIM-ROI and MD-MAE among the tested architectures, but incurs approximately $2.9\times$ greater per-volume cost than baseline Restormer3D and yields worse FA-MAE. These findings show that Hybrid RGS transfers across distinct backbones, while controlled claims about dimensionality and capacity should be drawn from the Restormer family and remain dependent on the selected operating point. Experiments on Stanford HARDI demonstrate feasibility on real scanner data without ground truth and scalability to larger gradient shells while keeping the per-sample channel count fixed.
+    Diffusion-weighted magnetic resonance imaging (DW-MRI) provides clinically and scientifically valuable measures of brain tissue microstructure, but its reliability is limited by low signal-to-noise ratio, acquisition-dependent noise, and the cost of repeated measurements. Self-supervised denoising is therefore attractive because clean reference images are rarely available. This study evaluates Hybrid Random Gradient Subset (Hybrid RGS), an architecture-agnostic framework designed to preserve denoising performance with limited angular context by combining non-target diffusion information with voxel-wise masking of the target volume. Each training and inference sample contains a compact stack of $K$ volumes ($K\ll G$): one masked target together with $K-1$ randomly sampled non-target context gradients, rather than conditioning simultaneously on many or all available directions. This reduced per-sample gradient requirement limits input dimensionality while exposing the model to diverse angular contexts across iterations. We instantiate Hybrid RGS with recurrent-convolutional, transformer-style, and independent lightweight two-dimensional backbones to assess whether the same sampling-and-masking objective transfers across architectures rather than to identify a single superior model. On D-Brain data corrupted with synthetic Rician noise, Hybrid RGS substantially improves upon Patch2Self and MD-S2S in image-domain region-of-interest (ROI) metrics, whereas MP-PCA remains a strong baseline for fractional anisotropy (FA) preservation. Ablations show that random gradient sampling outperforms sequential windows in ROI PSNR. A fixed cross-model setting of $K=16$ favors DRCNet, while Restormer attains its best $K$-sweep result at $K=10$ (PSNR-ROI $=26.60$~dB), indicating that no single $K$ is optimal across backbones. FiLM conditioning improves full-volume PSNR but slightly reduces ROI PSNR and is therefore treated as exploratory. Independent Plain-CNN-2D and Res-CNN-2D experiments demonstrate that Hybrid RGS can perform strongly with inexpensive slice-wise backbones, but these models are not architectural counterparts of DRCNet or Restormer. Within the controlled Restormer family comparison at $K=16$, the original two-dimensional Restormer formulation outperforms baseline Restormer3D in PSNR-ROI, SSIM-ROI, and FA-MAE. Scaling Restormer3D from approximately $0.18$ million to $2.1$ million parameters improves PSNR-ROI and achieves the best SSIM-ROI and MD-MAE among the tested architectures, but incurs approximately $2.9\times$ greater per-volume cost than baseline Restormer3D and yields worse FA-MAE. These findings show that Hybrid RGS transfers across distinct backbones, while controlled claims about dimensionality and capacity should be drawn from the Restormer family and remain dependent on the selected operating point. Experiments on Stanford HARDI demonstrate feasibility on real scanner data without ground truth and scalability to larger gradient shells while keeping the per-sample channel count fixed.
   \end{abstract}
 
   \begin{keyword}
@@ -42,18 +42,39 @@
 
 Diffusion-weighted MRI (DW-MRI) is widely used to characterize brain tissue microstructure by measuring water diffusion \cite{dwimri}. Acquisitions spanning multiple gradient directions and $b$-values enable the estimation of apparent diffusion coefficient (ADC), fractional anisotropy (FA), mean diffusivity (MD), axial diffusivity (AD), radial diffusivity (RD), and tractography-derived biomarkers. However, DW-MRI often suffers from low signal-to-noise ratio, Rician or noncentral-chi noise, eddy-current artifacts, susceptibility distortions, and patient motion. Effective denoising is therefore a critical preprocessing step, particularly for high-angular-resolution protocols and quantitative studies.
 
-Classical denoising methods, including local low-rank and MP-PCA approaches, exploit redundancy across spatial neighborhoods and diffusion volumes. More recent self-supervised methods address the scarcity of clean reference data by exploiting repeated structure across voxels, slices, and gradient directions. Patch2Self introduced a volume-wise J-invariant strategy in which each target diffusion volume is predicted from the remaining volumes. MD-S2S similarly uses masking-based self-supervision to exploit multidimensional diffusion information \cite{kang2024mds2s}. Although effective, these methods benefit from broad angular context and may require relatively large direction sets to provide sufficient denoising information. Self2Self-style methods instead mask pixels or voxels and train a network to infer the hidden values from spatial context. These approaches are complementary because DW-MRI contains both angular redundancy across gradient directions and spatial redundancy within each 3D volume.
+Classical denoising methods, including local low-rank and MP-PCA approaches, exploit redundancy across spatial neighborhoods and diffusion volumes. More recent self-supervised methods address the scarcity of clean reference data by exploiting repeated structure across voxels, slices, and gradient directions. Patch2Self
+introduced a volume-wise J-invariant strategy in which each target diffusion volume is predicted from the remaining volumes \cite{fadnavis2020patch2self}. MD-S2S similarly uses masking-based self-supervision to exploit multidimensional diffusion information \cite{kang2024mds2s}.
+Although effective, these methods benefit from broad angular context and may require relatively large volume (each one correspondint of a gradient direction) sets to provide sufficient denoising information. On the other hand, Self2Self-style methods mask pixels, or voxels, to train a network thta infers the clean (hidden) values given the spatial context \cite{self2self}.
 
-This work introduces Hybrid Random Gradient Subset (Hybrid RGS), a framework designed to preserve self-supervised denoising performance while reducing the angular context required by each training and inference sample. Rather than conditioning simultaneously on all $G-1$ non-target gradients, Hybrid RGS uses one masked target volume and only $K-1$ randomly sampled non-target volumes, where $K\ll G$. The subset is resampled across iterations, allowing the model to draw information from the broader acquisition over time while maintaining a fixed, compact input. Within each subset, the target is partially masked, and the model predicts the supervised voxels from unmasked spatial information and the limited auxiliary angular context. The full acquisition remains available for subset sampling; the reduction applies to the number of volumes processed per sample, not to the number acquired. This design reduces input dimensionality and memory demand while supporting architecture-agnostic deployment with compact convolutional, transformer-style, two-dimensional, and three-dimensional denoisers.
+For our purposes, Patch2Self and Self2Self can be used as complementary strategies because DW-MRI contains both angular redundancy  across $G$ gradient directions (volumens) and spatial redundancy within each 3D volume. In this work, we introduce the Hybrid Random Gradient Subset (Hybrid RGS) framework. Our proposal preserves self-supervised denoising performance while reduces the angular context required by each training and inference sample. Rather than conditioning simultaneously on the remaining $G-1$ non-target gradients, Hybrid RGS processes a compact input of $K$ volumes ($K\ll G$): one masked target together with $K-1$ non-target context volumes.
+\todo[author=MR, color=orange, inline]{K o K-1, K es mas compacto}
+\todo[author=FHS, color=cyan, inline]{Adoptamos $K$ como par\'ametro compacto (1 target + $K-1$ context); ver Table~\ref{tab:notation}.}
+\todo[author=MR, color=orange, inline]{por muestreados aleatoriamente y no seleccionados lo mas equi-angular-espaciados?}
+\todo[author=FHS, color=cyan, inline]{Random preferido por diversidad angular v\'ia remuestreo -> esa es la propuesta; sequential es el control determinista (ablaci\'on). Equiangular fijo no se evalu\'o.}
+\todo[author=MR, color=orange, inline]{lo que sigue posde ser la respuesta, INTERESANTE}
+\todo[author=FHS, color=cyan, inline]{P\'arrafo siguiente expandido: random+resample vs subconjunto equiangular fijo.}
+A fixed equiangularly spaced subset can cover the sphere well in a single draw, but it freezes the angular neighborhood of each target. Instead, the $K-1$ context volumes are sampled randomly and the subset is resampled across iterations, so that the per-sample channel count remains fixed at $K$ while the model sees many different neighborhoods over the full set of $G$ directions. Empirically, random sampling outperforms deterministic sequential windows at the same $K$ in ROI PSNR; a fixed equiangular selector was not evaluated and is left for future work. Within each subset, the target is partially masked, and the model predicts the supervised voxels from unmasked spatial information and the limited auxiliary angular context.
+\todo[author=MR, color=orange, inline]{Se enmascara el voxel ventral del target dado el contexto ruidoso en le target? tambien se usan todos los demas gradientes, se enmascara en los demas el central?}
+\todo[author=FHS, color=cyan, inline]{No: no hay voxel central tipo N2V. Input de $K$ canales: $K-1$ contextos aleatorios (ruido natural, sin m\'ascara) + canal $K$ = target con m\'ascara Bernoulli ($p=0.3$). No se usan todos los $G-1$; solo $K-1$. La red predice el target (canal $K$); loss solo en voxels enmascarados.}
+The full acquisition remains available for subset sampling; the reduction applies to the number of volumes processed per sample, not to the number acquired. This design reduces input dimensionality and memory demand while supporting architecture-agnostic deployment with compact convolutional, transformer-style, two-dimensional, and three-dimensional denoisers.
 
 The main contributions of this manuscript are:
 \begin{itemize}
-  \item a reduced-angular-context Hybrid RGS objective that combines voxel-wise target masking with only $K-1$ randomly sampled non-target gradients per training and inference sample, where $K\ll G$;
-  \item architecture-agnostic instantiations with DRCNet3D, Restormer variants, and independent lightweight two-dimensional backbones;
-  \item comparisons against MP-PCA, Patch2Self, MD-S2S, and supervised reference models, together with separate analyses of generic 2D-backbone sufficiency and Restormer-family dimensionality and capacity;
-  \item an evaluation strategy emphasizing both image-domain metrics and diffusion-derived biomarkers such as FA, MD, AD, and RD;
+
+  \item a reduced-angular-context Hybrid RGS objective that combines voxel-wise target masking with a sampled subset of $K$ volumes ($1$ masked target and $K-1$ randomly sampled non-target gradients) per training and inference sample, where $K\ll G$;
+
+  \item architecture-agnostic instantiations with DRCNet3D \cite{gurrola2024drcnet}, Restormer variants \cite{restormer}, and independent lightweight two-dimensional convolutionals networks;
+
+  \item comparisons against MP-PCA \cite{veraart2016mppca}, Patch2Self \cite{fadnavis2020patch2self}, MD-S2S \cite{kang2024mds2s}, a supervised light 2D-convolutional network as baseline and Restormer based methods;
+
+  \item an evaluation based on diffusion-derived biomarkers such as FA, MD, AD, RD; and on image-domain metrics;
+
   \item ablation studies quantifying random versus sequential sampling, input subset size $K$, gradient-direction conditioning, noise robustness, real-scanner generalization, and sensitivity to backbone capacity and spatial dimensionality.
+
 \end{itemize}
+
+\todo[author=MR, color=orange, inline]{Faltan citas arriba}
+\todo[author=FHS, color=cyan, inline]{Citas completadas: placeholders falta/flata reemplazados por claves en references.bib / recfs\_back.tex.}
 
 \section{Related Work}
 \subsection{DW-MRI Denoising}
@@ -144,7 +165,7 @@ where $\Omega_m = \{i:m_i=1\}$ and $\rho(u)=u^2$ in the reported experiments. Th
 \end{figure}
 
 \subsection{J-Invariance of Patch2Self, MD-S2S, and Hybrid RGS}
-\todo[author=FHS, color=cyan]{new 2026-07-20 Rewritten}
+\todo[author=FHS, color=cyan, inline]{new 2026-07-20 Rewritten}
 In the standard Noise2Self setting, let $Y=X+\varepsilon$ denote a noisy observation of an unknown clean signal \cite{jinvariance}. Let $\mathcal{I}$ be the set of signal indices, and let $\mathcal{J}$ be a partition of $\mathcal{I}$. A denoiser $f$ is J-invariant with respect to $\mathcal{J}$ if, for every $J\in\mathcal{J}$, its output on $J$ depends only on the observations outside $J$:
 \begin{equation}
   f(y)_J=f(y')_J
@@ -417,7 +438,6 @@ The results in Table~\ref{tab:sampling_ablations} show that random sampling impr
   \label{fig:rgs_vs_sequential}
 \end{figure}
 
-
 A second ablation examines the number of input volumes $K$. A small value limits angular information and may force the network to rely primarily on spatial interpolation. A large value increases memory use, parameter count, and runtime while potentially introducing redundant diffusion measurements. Establishing a practical range for $K$ is important because acquisition protocols vary substantially: D-Brain contains $G=60$ diffusion-weighted volumes, whereas Stanford HARDI contains $G=150$.
 
 We evaluate $K \in \{5,10,16,24,30\}$ on D-Brain under the same noise setting. Each value of $K$ requires a separate model because the input channel dimension changes. DRCNet and Restormer are both evaluated across the full sweep. Within each backbone, all runs use the same core Hybrid RGS protocol and inference-ensemble settings.
@@ -486,7 +506,6 @@ The independent 2D architectures are also the least expensive: Plain-CNN-2D uses
   \caption{Accuracy--cost Pareto on D-Brain ($\sigma=0.1$): PSNR-ROI versus inference time per target volume. Marker families separate classical/self-supervised baselines, Hybrid RGS 3D backbones, and lightweight 2D instantiations (Table~\ref{tab:3d_vs_2d}).}
   \label{fig:accuracy_cost_pareto}
 \end{figure}
-
 
 \begin{table}[ht]
   \centering
@@ -701,7 +720,7 @@ The Hybrid RGS models were successfully trained and applied to Stanford HARDI vo
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\linewidth]{figures/stanford_stage1_dwi_fa_md.png}
-  \caption{Stanford HARDI qualitative panel (no clean ground truth): axial DWI, FA, and MD for noisy input, MP-PCA, Patch2Self, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer-2D, and Res-CNN-2D under shared display ranges. MD-S2S is omitted pending export into the same array tree.}
+  \caption{Stanford HARDI qualitative panel (no clean ground truth): axial DWI, FA, and MD for noisy input, MP-PCA, Patch2Self, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer-2D, and Res-CNN-2D under shared display ranges.}
   \label{fig:stanford_stage1}
 \end{figure}
 
@@ -711,7 +730,6 @@ The Hybrid RGS models were successfully trained and applied to Stanford HARDI vo
   \caption{Stanford 2D-versus-3D spatial coherence: noisy input alongside Restormer-2D, Res-CNN-2D, Restormer-3D, and Restormer-3D-large (axial/sagittal/coronal mid-shell DWI under shared display ranges; no clean GT).}
   \label{fig:stanford_2d3d}
 \end{figure}
-
 
 Table~\ref{tab:stanford_k_sweep} summarizes the Stanford $K$ sweep using noisy-input PSNR-ROI, where the acquired noisy image is used as the comparison image. These values should not be compared with D-Brain PSNR and should not be interpreted as restoration accuracy; they measure closeness to the acquired signal. A method that changes the image very little can score well under this metric. For DRCNet, the noisy-input score increases from $34.86$ dB at $K=5$ to $39.47$ dB at $K=24$, then drops at $K=30$, suggesting that very large input stacks are not necessarily beneficial. Restormer increases from $23.79$ dB at $K=5$ to $27.08$ dB at $K=30$, but remains more computationally expensive. Inference time scales moderately with $K$ for DRCNet, from $23.5$ to $28.0$ s per volume, and remains around $84$--$85$ s for Restormer. Because noisy-input PSNR rewards input closeness rather than restoration accuracy, it should not be used to select $K$. Given the absence of ground truth, the Stanford sweep serves as a feasibility and runtime probe only. $K=16$ is retained as the cross-model operating point for consistency and cost, while $K=24$ or $K=30$ require validation with reference-free or test--retest criteria before recommendation.
 
@@ -769,74 +787,6 @@ The authors declare that they have no known competing financial interests or per
 Francisco Hernandez Sepulveda acknowledges support from a CONACyT (Consejo Nacional de Ciencia y Tecnología, Mexico) master's scholarship. The authors thank CIMAT (Centro de Investigacion en Matematicas), Guanajuato, Mexico, for providing institutional support and computational resources.
 
 \bibliographystyle{elsarticle-num}
-\begin{thebibliography}{00}
-
-  \bibitem{restormer}
-  Syed Waqas Zamir, Aditya Arora, Salman Khan, Munawar Hayat, Fahad Shahbaz Khan, Ming-Hsuan Yang, and Ling Shao.
-  Restormer: Efficient transformer for high-resolution image restoration.
-  \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition}, 2022.
-
-  \bibitem{gurrola2024drcnet}
-  Javier Gurrola-Ramos, Teresa Alarc\'on, Oscar Dalmau, and Jos\'e V. Manj\'on.
-  MRI Rician noise reduction using recurrent convolutional neural networks.
-  \emph{IEEE Access}, 12:128272--128286, 2024. doi:10.1109/ACCESS.2024.3446791.
-
-  \bibitem{dwimri}
-  Denis Le Bihan, Jean-Fran\c{c}ois Mangin, Cyril Poupon, Chris A. Clark, Sabina Pappata, Nicolas Molko, and Habib Chabriat.
-  Diffusion tensor imaging: Concepts and applications.
-  \emph{Journal of Magnetic Resonance Imaging}, 13(4):534--546, 2001.
-
-  \bibitem{perrone2016dbrain}
-  Domenico Perrone, Ben Jeurissen, Jan Aelterman, Tuomas Roine, Jan Sijbers, Aleksandra Pizurica, et al.
-  D-BRAIN: Anatomically accurate simulated diffusion MRI brain data.
-  \emph{PLoS ONE}, 11(3):e0149778, 2016. doi:10.1371/journal.pone.0149778.
-
-  \bibitem{rokem2015accuracy}
-  Ariel Rokem, Jason D. Yeatman, Franco Pestilli, Kendrick N. Kay, Aviv Mezer, Stefan van der Walt, and Brian A. Wandell.
-  Evaluating the accuracy of diffusion MRI models in white matter.
-  \emph{PLoS ONE}, 10(4):e0123272, 2015. doi:10.1371/journal.pone.0123272.
-
-  \bibitem{vanderwalt2014skimage}
-  Stefan van der Walt, Johannes L. Sch\"onberger, Juan Nunez-Iglesias, Fran\c{c}ois Boulogne, Joshua D. Warner, Neil Yager, Emmanuelle Gouillart, Tony Yu, and the scikit-image contributors.
-  scikit-image: Image processing in Python.
-  \emph{PeerJ}, 2:e453, 2014. doi:10.7717/peerj.453.
-
-  \bibitem{garyfallidis2014dipy}
-  Eleftherios Garyfallidis, Matthew Brett, Bagrat Amirbekian, Ariel Rokem, Stefan van der Walt, Maxime Descoteaux, and Ian Nimmo-Smith.
-  Dipy, a library for the analysis of diffusion MRI data.
-  \emph{Frontiers in Neuroinformatics}, 8:8, 2014. doi:10.3389/fninf.2014.00008.
-
-  \bibitem{veraart2016mppca}
-  Jelle Veraart, Dmitry S. Novikov, Daan Christiaens, Benjamin Ades-Aron, Jan Sijbers, and Els Fieremans.
-  Denoising of diffusion MRI using random matrix theory.
-  \emph{NeuroImage}, 142:394--406, 2016.
-
-  \bibitem{fadnavis2020patch2self}
-  Shreyas Fadnavis, Joshua Batson, and Eleftherios Garyfallidis.
-  Patch2Self: Denoising diffusion MRI with self-supervised learning.
-  \emph{Advances in Neural Information Processing Systems}, 2020.
-
-  \bibitem{jinvariance}
-  Joshua Batson and Loic Royer.
-  Noise2Self: Blind denoising by self-supervision.
-  \emph{International Conference on Machine Learning}, 2019.
-
-  \bibitem{kang2024mds2s}
-  Beomgu Kang, Wonil Lee, Hyunseok Seo, Hye-Young Heo, and HyunWook Park.
-  Self-supervised learning for denoising of multidimensional MRI data.
-  \emph{Magnetic Resonance in Medicine}, 92(5):1980--1994, 2024.
-  doi:10.1002/mrm.30197.
-
-  \bibitem{perez2018film}
-  Ethan Perez, Florian Strub, Harm de Vries, Vincent Dumoulin, and Aaron Courville.
-  FiLM: Visual reasoning with a general conditioning layer.
-  \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, 2018.
-
-  \bibitem{self2self}
-  Yuhui Quan, Mingqin Chen, Tongyao Pang, and Hui Ji.
-  Self2Self with dropout: Learning self-supervised denoising from single image.
-  \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition}, 2020.
-
-\end{thebibliography}
+\bibliography{references}
 
 \end{document}
