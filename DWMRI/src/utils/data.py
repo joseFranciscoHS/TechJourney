@@ -187,6 +187,26 @@ def normalize_spatial_dimensions_with_params(data):
     return normalized_data, norm_params
 
 
+def apply_normalization(data_phys, norm_params):
+    """Map physical intensities to [0, 1] with FIXED per-volume (min, max).
+
+    Pair with :func:`invert_normalization`. Unlike
+    :func:`normalize_spatial_dimensions_with_params`, this does **not**
+    recompute min/max from ``data_phys`` (critical for DL→MP-PCA cascade).
+    """
+    if data_phys.ndim != 4:
+        raise ValueError(f"apply_normalization expects 4D, got ndim={data_phys.ndim}")
+    if len(norm_params) != data_phys.shape[-1]:
+        raise ValueError(
+            f"norm_params length {len(norm_params)} != V={data_phys.shape[-1]}"
+        )
+    out = np.empty_like(data_phys, dtype=np.float32)
+    for i, (min_val, max_val) in enumerate(norm_params):
+        scale = float(max_val) - float(min_val) + 1e-6
+        out[..., i] = (data_phys[..., i] - float(min_val)) / scale
+    return out
+
+
 def invert_normalization(data_01, norm_params):
     if data_01.ndim != 4:
         raise ValueError(
