@@ -3,20 +3,20 @@ name: DL MP-PCA cascade
 overview: Add a CPU-first K=16 experiment that reuses existing Hybrid RGS arrays, applies MP-PCA in the dataset’s [0,1] domain as a second stage, and compares cascade arms against standalone MP-PCA and DL-only arms on D-Brain and Stanford.
 todos:
   - id: apply-norm-helper
-    content: "Add utils.data.apply_normalization (fixed params) + roundtrip unit test vs invert_normalization"
-    status: pending
+    content: Add utils.data.apply_normalization (fixed params) + roundtrip unit test vs invert_normalization
+    status: completed
   - id: cascade-module
-    content: "Create paper_eval.cascade_mppca using critical snippets (Stanford full-4D; D-Brain DWI-only; save_arm contract)"
-    status: pending
+    content: Create paper_eval.cascade_mppca using critical snippets (Stanford full-4D; D-Brain DWI-only; save_arm contract)
+    status: completed
   - id: metrics-pass
-    content: "Unified metrics via fixed renorm then eval protocol (+ D-Brain DTI); JSON/CSV"
-    status: pending
+    content: Unified metrics via fixed renorm then eval protocol (+ D-Brain DTI); JSON/CSV
+    status: completed
   - id: shell-driver
     content: Add experiments/rerun_k16_dl_mppca_cascade.sh with fail-fast require() checklist and env overrides
-    status: pending
+    status: completed
   - id: validate
     content: Ruff + smoke path-check against required array/norm_params files
-    status: pending
+    status: completed
 isProject: false
 ---
 
