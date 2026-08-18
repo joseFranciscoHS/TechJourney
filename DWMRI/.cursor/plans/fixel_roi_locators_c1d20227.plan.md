@@ -4,19 +4,19 @@ overview: Replace the large CSF-contaminated Stanford fixel ROIs with three 10×
 todos:
   - id: sync-cloud-arrays
     content: On the cloud machine, ls-inventory arrays/CSD first; CSD-only for missing peaks (--skip-proxy). Never run the full stanford_fixel_arms.sh (it retrains).
-    status: pending
+    status: completed
   - id: scout-cli
     content: "Add scout_fixel_rois.py: 10×10 high-FA WM candidates + locator preview PNGs"
-    status: pending
+    status: completed
   - id: freeze-yaml
     content: Freeze 10×10 axial/coronal/sagittal boxes in stanford_fixel_rois.yaml after inspecting scout PNGs
-    status: pending
+    status: completed
   - id: plot-locators
     content: Extend plot_fixels.py with noisy FA locator column and GridSpec width_ratios; write paper PNG
-    status: pending
+    status: completed
   - id: caption-tests
     content: Update tex caption; add tests for roi_slice and locator rectangle coords; ruff + pytest
-    status: pending
+    status: completed
 isProject: false
 ---
 
