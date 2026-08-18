@@ -695,6 +695,7 @@ Figure~\ref{fig:dbrain_qualitative} shows a shared-scale multi-method DWI panel 
   \caption{D-Brain qualitative comparison at Rician $\sigma=0.1$: mid-shell DWI, zoomed ROI, and absolute error versus clean reference under shared display ranges for noisy input, MP-PCA, Patch2Self, MD-S2S, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, and clean GT.}
   \label{fig:dbrain_qualitative}
 \end{figure}
+\todo[author=FHS, color=cyan, inline]{We ran a D-Brain post-hoc cascade (Hybrid RGS $\rightarrow$ MP-PCA, $K{=}16$, patch radius 2) for DRCNet and Restormer. Image and DTI metrics did not improve vs.\ the Hybrid-only arms ($\approx{+}0.01$\,dB PSNR; FA/MD MAE essentially unchanged). Cascade is not useful as a second stage on this dataset; Stanford not pursued for the same reason.}
 
 \begin{figure}[H]
   \centering

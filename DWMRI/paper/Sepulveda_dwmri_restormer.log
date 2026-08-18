@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2023.2.1)  10 AUG 2026 22:21
+This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2023.2.1)  15 AUG 2026 11:17
 entering extended mode
  \write18 enabled.
  file:line:error style messages enabled.
@@ -790,57 +790,58 @@ Package pdftex.def Info: figures/dbrain_qualitative_main.png  used on input line
 <figures/dbrain_fa_md_preservation.png, id=512, 758.1123pt x 456.7464pt>
 File: figures/dbrain_fa_md_preservation.png Graphic file (type png)
 <use figures/dbrain_fa_md_preservation.png>
-Package pdftex.def Info: figures/dbrain_fa_md_preservation.png  used on input line 701.
+Package pdftex.def Info: figures/dbrain_fa_md_preservation.png  used on input line 702.
 (pdftex.def)             Requested size: 370.49881pt x 223.22226pt.
-<figures/dbrain_per_gradient_psnr.png, id=515, 513.117pt x 252.945pt>
+ [40 <./figures/dbrain_qualitative_main.png>]
+<figures/dbrain_per_gradient_psnr.png, id=521, 513.117pt x 252.945pt>
 File: figures/dbrain_per_gradient_psnr.png Graphic file (type png)
 <use figures/dbrain_per_gradient_psnr.png>
-Package pdftex.def Info: figures/dbrain_per_gradient_psnr.png  used on input line 708.
+Package pdftex.def Info: figures/dbrain_per_gradient_psnr.png  used on input line 709.
 (pdftex.def)             Requested size: 280.80048pt x 138.42545pt.
- [40 <./figures/dbrain_qualitative_main.png> <./figures/dbrain_fa_md_preservation.png>] [41 <./figures/dbrain_per_gradient_psnr.png>]
-<figures/stanford_stage1_dwi_fa_md.png, id=528, 797.6199pt x 385.9218pt>
+ [41 <./figures/dbrain_fa_md_preservation.png> <./figures/dbrain_per_gradient_psnr.png>]
+<figures/stanford_stage1_dwi_fa_md.png, id=529, 797.6199pt x 385.9218pt>
 File: figures/stanford_stage1_dwi_fa_md.png Graphic file (type png)
 <use figures/stanford_stage1_dwi_fa_md.png>
-Package pdftex.def Info: figures/stanford_stage1_dwi_fa_md.png  used on input line 722.
+Package pdftex.def Info: figures/stanford_stage1_dwi_fa_md.png  used on input line 723.
 (pdftex.def)             Requested size: 370.49881pt x 179.26334pt.
-<figures/stanford_2d_vs_3d_coherence.png, id=529, 626.0991pt x 396.2805pt>
+ [42]
+<figures/stanford_2d_vs_3d_coherence.png, id=535, 626.0991pt x 396.2805pt>
 File: figures/stanford_2d_vs_3d_coherence.png Graphic file (type png)
 <use figures/stanford_2d_vs_3d_coherence.png>
-Package pdftex.def Info: figures/stanford_2d_vs_3d_coherence.png  used on input line 729.
+Package pdftex.def Info: figures/stanford_2d_vs_3d_coherence.png  used on input line 730.
 (pdftex.def)             Requested size: 358.79929pt x 227.09763pt.
- [42 <./figures/stanford_stage1_dwi_fa_md.png>]
-Overfull \hbox (6.80988pt too wide) in paragraph at lines 736--737
+ [43 <./figures/stanford_stage1_dwi_fa_md.png> <./figures/stanford_2d_vs_3d_coherence.png>]
+Overfull \hbox (6.80988pt too wide) in paragraph at lines 737--738
 []\OT1/cmr/m/n/12 FiLM con-di-tion-ing also trans-fers to Stan-ford with-out ar-chi-tec-tural changes.
  []
 
-[43 <./figures/stanford_2d_vs_3d_coherence.png>]
-<figures/stanford_fixel_glyphs.png, id=545, 1264.36365pt x 441.20834pt>
+<figures/stanford_fixel_glyphs.png, id=546, 1264.36365pt x 441.20834pt>
 File: figures/stanford_fixel_glyphs.png Graphic file (type png)
 <use figures/stanford_fixel_glyphs.png>
-Package pdftex.def Info: figures/stanford_fixel_glyphs.png  used on input line 764.
+Package pdftex.def Info: figures/stanford_fixel_glyphs.png  used on input line 765.
 (pdftex.def)             Requested size: 358.79929pt x 125.20709pt.
- [44 <./figures/stanford_fixel_glyphs.png>]
-Overfull \hbox (2.69743pt too wide) in paragraph at lines 774--775
+[44 <./figures/stanford_fixel_glyphs.png>] [45]
+Overfull \hbox (2.69743pt too wide) in paragraph at lines 775--776
 \OT1/cmr/m/n/12 sis: the orig-i-nal Restormer-2D for-mu-la-tion out-per-forms base-line Restormer3D
  []
 
-[45] [46] (./Sepulveda_dwmri_restormer.bbl [47] [48]) [49] (./Sepulveda_dwmri_restormer.aux)
+[46] [47] (./Sepulveda_dwmri_restormer.bbl [48]) [49] (./Sepulveda_dwmri_restormer.aux)
 Package rerunfilecheck Info: File `Sepulveda_dwmri_restormer.out' has not changed.
 (rerunfilecheck)             Checksum: 6C91B8F7F99DFE22B91D6F4E433AA588;5578.
  ) 
 Here is how much of TeX's memory you used:
- 26500 strings out of 478268
- 541875 string characters out of 5846348
- 788784 words of memory out of 5000000
- 44107 multiletter control sequences out of 15000+600000
+ 26505 strings out of 478268
+ 541981 string characters out of 5846348
+ 788833 words of memory out of 5000000
+ 44111 multiletter control sequences out of 15000+600000
  478233 words of font info for 63 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
  84i,11n,89p,3219b,937s stack positions out of 10000i,1000n,20000p,200000b,200000s
 {/usr/local/texlive/2022/texmf-dist/fonts/enc/dvips/cm-super/cm-super-ts1.enc}</usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi12.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmr12.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmr17.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmti10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmti12.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmti7.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmtt10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmtt12.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/symbols/msam10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb></usr/local/texlive/2022/texmf-dist/fonts/type1/public/cm-super/sfrm1200.pfb>
-Output written on Sepulveda_dwmri_restormer.pdf (49 pages, 12677960 bytes).
+Output written on Sepulveda_dwmri_restormer.pdf (49 pages, 12678809 bytes).
 PDF statistics:
- 723 PDF objects out of 1000 (max. 8388607)
- 579 compressed objects within 6 object streams
- 162 named destinations out of 1000 (max. 500000)
+ 725 PDF objects out of 1000 (max. 8388607)
+ 581 compressed objects within 6 object streams
+ 163 named destinations out of 1000 (max. 500000)
  341 words of extra memory for PDF output out of 10000 (max. 10000000)
 

@@ -121,3 +121,6 @@ fi
 
 echo "Done. Outputs in: $RERUN_OUT"
 echo "Summary CSV: $RERUN_OUT/paper_tables/cascade_summary.csv"
+
+ROOT="/Users/francisco/Documents/TechJourney/TechJourney/DWMRI" RUN_STANFORD=1 RUN_DBRAIN=0 PATCH_RADIUS=2 \
+  bash experiments/rerun_k16_dl_mppca_cascade.sh
