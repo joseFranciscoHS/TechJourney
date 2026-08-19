@@ -2,10 +2,10 @@
 # Coordinates are in the TRAINING CROP (take_x=80, take_y=106, take_z=76),
 # NOT the native full Stanford HARDI FOV.
 #
-# Status: PLACEHOLDER — replace after the Phase 5 scout pass (run CSD on the
-# noisy crop once, inspect coronal/sagittal slices for corona radiata / CC
-# crossings / gyral blades, then freeze indices here and copy to
-# tmp/paper_final_k16_stanford_fixels/rois/).
+# Status: frozen 2026-08-17 after CPU scout on noisy DTI FA + noisy CSD GFA.
+# Each bbox is 10x10 in-plane (hi-lo = 10). `plot_fixels.roi_to_cube` expands
+# the listed slice axis to a 10-voxel window centered on `index` so each
+# region can be shown in xy / xz / yz. Locators use noisy CSD GFA.
 #
 # Schema (see paper_eval/plot_fixels.py):
 #   name: short id
@@ -15,27 +15,27 @@
 #   description: scout rationale
 
 rois:
-  - name: corona_radiata_crossing
-    axis: 1
-    index: 53
-    bbox: [[20, 60], [20, 56]]
-    description: >
-      PLACEHOLDER coronal slice through presumed corona radiata / CST crossing
-      region in the Stanford training crop. Revisit after noisy-arm CSD scout.
-
   - name: callosal_crossing
     axis: 2
-    index: 38
-    bbox: [[15, 65], [30, 76]]
+    index: 41
+    bbox: [[36, 46], [52, 62]]
     description: >
-      PLACEHOLDER axial slice through mid-body corpus callosum / crossing fibers.
-      Revisit after noisy-arm CSD scout.
+      Axial 10x10 on mid-body corpus callosum / crossing (crop z=41).
+      Scout mean DTI FA=0.26 (max 0.65), CSD GFA=0.75; CSF frac=0.
+
+  - name: corona_radiata_crossing
+    axis: 1
+    index: 58
+    bbox: [[56, 66], [47, 57]]
+    description: >
+      Coronal 10x10 on right corona radiata / CST, lateral and superior to
+      ventricle (crop y=58). Scout mean DTI FA=0.34 (max 0.78), CSD GFA=0.71.
 
   - name: gyral_blade
     axis: 0
-    index: 40
-    bbox: [[25, 80], [20, 56]]
+    index: 26
+    bbox: [[19, 29], [33, 43]]
     description: >
-      PLACEHOLDER sagittal slice through a cortical gyral blade for fanning
-      qualitative comparison. Revisit after noisy-arm CSD scout; also set
-      gyral_fan_spread reference_axis once a local cortical normal is estimated.
+      Sagittal 10x10 on left-hemisphere gyral / subcortical WM (crop x=26).
+      Crop FOV clips a more peripheral blade. Scout mean DTI FA=0.36
+      (max 0.81), CSD GFA=0.72.

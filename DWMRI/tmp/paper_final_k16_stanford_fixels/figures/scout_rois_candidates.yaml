@@ -1,0 +1,33 @@
+# Candidate 10x10 WM ROIs from paper_eval.scout_fixel_rois.
+# Inspect scout_*.png before copying into stanford_fixel_rois.yaml.
+rois:
+- name: callosal_crossing
+  axis: 2
+  index: 43
+  bbox:
+  - - 36
+    - 46
+  - - 50
+    - 60
+  description: Axial 10x10 high-FA window through presumed mid-body corpus callosum
+    / crossing fibers on the Stanford training crop.
+- name: corona_radiata_crossing
+  axis: 1
+  index: 42
+  bbox:
+  - - 36
+    - 46
+  - - 34
+    - 44
+  description: Coronal 10x10 high-FA window through presumed corona radiata / CST,
+    avoiding ventricles.
+- name: gyral_blade
+  axis: 0
+  index: 23
+  bbox:
+  - - 68
+    - 78
+  - - 0
+    - 10
+  description: Sagittal 10x10 high-FA gyral / subcortical WM blade (left-lateral search
+    band), not ventricle.

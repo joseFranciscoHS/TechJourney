@@ -18,7 +18,7 @@
 #   RUN_TRAIN_2D=1      train Res-CNN-2D + Restormer-2D on Stanford (GPU)
 #   RUN_TRAIN_LARGE=1   train Restormer-3D large on Stanford (GPU)
 #   RUN_CSD=1           fit CSD+peaks + proxy metrics (CPU)
-#   RUN_FIGURE=1        build glyph figure (CPU; needs ROI scout for final)
+#   RUN_FIGURE=1        build glyph figure (CPU; frozen 10x10 WM ROIs)
 #
 # Phase-0 only (validate critical path on Restormer-3D):
 #   RUN_BASELINES=0 RUN_EXISTING=1 RUN_TRAIN_2D=0 RUN_TRAIN_LARGE=0 \
@@ -181,14 +181,14 @@ if [[ "$RUN_CSD" == "1" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Glyph figure (CPU; ROI YAML is placeholder until scout)
+# Glyph figures (CPU; one triplanar 10^3 PNG per WM ROI). Does not train or fit CSD.
 # ---------------------------------------------------------------------------
 if [[ "$RUN_FIGURE" == "1" ]]; then
+  mkdir -p "$RERUN_OUT/rois" "$RERUN_OUT/figures" "$RERUN_OUT/runs"
   cp -f src/paper_eval/stanford_fixel_rois.yaml "$RERUN_OUT/rois/stanford_fixel_rois.yaml"
   python -m paper_eval.plot_fixels \
     --study-root "$RERUN_OUT" \
     --rois "$RERUN_OUT/rois/stanford_fixel_rois.yaml" \
-    --out "$RERUN_OUT/figures/fixel_glyphs.png" \
     2>&1 | tee "$RERUN_OUT/runs/plot_fixels.log"
 fi
 

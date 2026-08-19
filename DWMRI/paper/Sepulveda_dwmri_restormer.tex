@@ -762,9 +762,23 @@ FiLM conditioning also transfers to Stanford without architectural changes. The 
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.92\linewidth]{figures/stanford_fixel_glyphs.png}
-  \caption{Stanford CSD fixel glyphs for noisy, MP-PCA, Patch2Self, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large, Res-CNN-2D, and Restormer-2D.}
-  \label{fig:stanford_fixels}
+  \includegraphics[width=\linewidth]{figures/stanford_fixels_callosal_crossing.png}
+  \caption{Qualitative CSD fixel glyphs on a $10\times10\times10$ white-matter cube through the corpus callosum / crossing fibers of the Stanford HARDI training crop (no fixel ground truth). Rows are orthogonal faces of the same cube (xy, xz, yz). The first column is noisy CSD GFA of the full slice with a red box; remaining columns are noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, and Restormer3D-large. This figure is a qualitative visualization only and does not support claims of improved microstructure.}
+  \label{fig:stanford_fixels_callosal}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/stanford_fixels_corona_radiata_crossing.png}
+  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal} for a $10\times10\times10$ corona radiata / CST cube (noisy GFA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
+  \label{fig:stanford_fixels_corona}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/stanford_fixels_gyral_blade.png}
+  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal} for a $10\times10\times10$ gyral / subcortical WM cube on the training crop (noisy GFA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
+  \label{fig:stanford_fixels_gyral}
 \end{figure}
 
 Overall, the Stanford experiment supports the feasibility of Hybrid RGS beyond synthetic D-Brain corruption. The method can be trained directly on real scanner data, scales from $G=60$ to $G=150$ without architectural changes, and produces outputs suitable for qualitative FA/MD assessment. The main limitation is the absence of ground truth, which prevents claims of quantitative restoration accuracy. Future work should evaluate the same protocol on repeated acquisitions or test--retest datasets where one scan can serve as an approximate reference.
