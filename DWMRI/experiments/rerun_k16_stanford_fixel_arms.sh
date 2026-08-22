@@ -4,9 +4,10 @@
 # Self-contained output tree (mirrors rerun_k16_restormer3d_large.sh):
 #   tmp/paper_final_k16_stanford_fixels/
 #     arrays/<arm>/   denoised volumes for CSD
-#     csd/<arm>/      peaks + per-arm metrics
+#     csd/<arm>/      peaks + per-arm metrics (FA>0.3 WM)
+#     csd_brain/<arm>/ peaks fitted on median_otsu brain mask (optional)
 #     proxy/          cross-arm proxy metrics
-#     figures/        glyph PNGs
+#     figures/        glyph PNGs (WM + optional *_unmasked.png)
 #     registry.jsonl  newly trained Stanford arms
 #
 # Usage (GPU required for hybrid re-inference / training):
@@ -20,6 +21,13 @@
 #   RUN_DTI=1           DIPY median_otsu + DTI FA>0.3 WM masks (CPU)
 #   RUN_CSD=1           fit CSD+peaks + proxy metrics on shared WM (CPU)
 #   RUN_FIGURE=1        build glyph figure (CPU; frozen 10x10x10 WM cubes)
+#   RUN_CSD_BRAIN=0     fit CSD on median_otsu brain mask into csd_brain/ (CPU)
+#   RUN_FIGURE_UNMASKED=0  companion PNGs including FA<0.3 tissue (CPU)
+#
+# Companion unmasked figures (keep WM CSD/PNGs; no train):
+#   RUN_BASELINES=0 RUN_EXISTING=0 RUN_TRAIN_2D=0 RUN_TRAIN_LARGE=0 \
+#   RUN_DTI=0 RUN_CSD=0 RUN_FIGURE=0 RUN_CSD_BRAIN=1 RUN_FIGURE_UNMASKED=1 \
+#     bash experiments/rerun_k16_stanford_fixel_arms.sh
 #
 # Phase-0 only (validate critical path on Restormer-3D):
 #   RUN_BASELINES=0 RUN_EXISTING=1 RUN_TRAIN_2D=0 RUN_TRAIN_LARGE=0 \
@@ -43,6 +51,8 @@ RUN_TRAIN_LARGE="${RUN_TRAIN_LARGE:-1}"
 RUN_DTI="${RUN_DTI:-1}"
 RUN_CSD="${RUN_CSD:-1}"
 RUN_FIGURE="${RUN_FIGURE:-1}"
+RUN_CSD_BRAIN="${RUN_CSD_BRAIN:-0}"
+RUN_FIGURE_UNMASKED="${RUN_FIGURE_UNMASKED:-0}"
 EXISTING_ARMS="${EXISTING_ARMS:-drcnet3d,restormer3d}"
 
 JUNE_RERUN="$PWD/tmp/paper_final_k16_rerun_20260628T042410Z"
@@ -50,12 +60,12 @@ CKPT_DRCNET="$JUNE_RERUN/drcnet_hybrid_rgs/checkpoints/stanford/b1000/rgs_G150_K
 CKPT_RESTORMER="$JUNE_RERUN/restormer_hybrid_rgs/checkpoints/stanford/b1000/rgs_G150_K16/noise_rician_sigma_0.01/learning_rate_0.00045/stage_3_patch16/best_loss_checkpoint.pth"
 
 mkdir -p "$RERUN_OUT/runs" "$RERUN_OUT/arrays" "$RERUN_OUT/csd" \
-         "$RERUN_OUT/proxy" "$RERUN_OUT/figures" "$RERUN_OUT/rois" \
-         "$RERUN_OUT/dti"
+         "$RERUN_OUT/csd_brain" "$RERUN_OUT/proxy" "$RERUN_OUT/figures" \
+         "$RERUN_OUT/rois" "$RERUN_OUT/dti"
 
 echo "RERUN_OUT=$RERUN_OUT"
 echo "RERUN_REGISTRY=$RERUN_REGISTRY"
-echo "RUN_BASELINES=$RUN_BASELINES RUN_EXISTING=$RUN_EXISTING RUN_TRAIN_2D=$RUN_TRAIN_2D RUN_TRAIN_LARGE=$RUN_TRAIN_LARGE RUN_DTI=$RUN_DTI RUN_CSD=$RUN_CSD RUN_FIGURE=$RUN_FIGURE"
+echo "RUN_BASELINES=$RUN_BASELINES RUN_EXISTING=$RUN_EXISTING RUN_TRAIN_2D=$RUN_TRAIN_2D RUN_TRAIN_LARGE=$RUN_TRAIN_LARGE RUN_DTI=$RUN_DTI RUN_CSD=$RUN_CSD RUN_FIGURE=$RUN_FIGURE RUN_CSD_BRAIN=$RUN_CSD_BRAIN RUN_FIGURE_UNMASKED=$RUN_FIGURE_UNMASKED"
 
 # Shared Stanford K=16 Hybrid RGS protocol (matches June rerun finals).
 STANFORD_SHARED=(
@@ -205,6 +215,29 @@ if [[ "$RUN_FIGURE" == "1" ]]; then
     --study-root "$RERUN_OUT" \
     --rois "$RERUN_OUT/rois/stanford_fixel_rois.yaml" \
     2>&1 | tee "$RERUN_OUT/runs/plot_fixels.log"
+fi
+
+# ---------------------------------------------------------------------------
+# Companion CSD on brain mask (CPU). Writes csd_brain/; does not touch csd/.
+# ---------------------------------------------------------------------------
+if [[ "$RUN_CSD_BRAIN" == "1" ]]; then
+  python -m paper_eval.csd_fixels \
+    --study-root "$RERUN_OUT" \
+    --mask-mode brain --csd-subdir csd_brain --skip-proxy \
+    --arms noisy,mppca,drcnet3d,restormer3d,restormer3d_large \
+    2>&1 | tee "$RERUN_OUT/runs/csd_brain_arms.log"
+fi
+
+# ---------------------------------------------------------------------------
+# Companion glyph figures including FA<0.3 tissue. Does not overwrite WM PNGs.
+# ---------------------------------------------------------------------------
+if [[ "$RUN_FIGURE_UNMASKED" == "1" ]]; then
+  mkdir -p "$RERUN_OUT/rois" "$RERUN_OUT/figures" "$RERUN_OUT/runs"
+  cp -f src/paper_eval/stanford_fixel_rois.yaml "$RERUN_OUT/rois/stanford_fixel_rois.yaml"
+  python -m paper_eval.plot_fixels_unmasked \
+    --study-root "$RERUN_OUT" \
+    --rois "$RERUN_OUT/rois/stanford_fixel_rois.yaml" \
+    2>&1 | tee "$RERUN_OUT/runs/plot_fixels_unmasked.log"
 fi
 
 echo "Done. Outputs in: $RERUN_OUT"

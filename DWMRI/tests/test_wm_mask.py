@@ -10,6 +10,7 @@ from paper_eval.wm_mask import (
     bvecs_as_n_by_3,
     compute_brain_and_wm_mask,
     load_dti_maps,
+    load_shared_brain_mask,
     save_dti_maps,
     white_matter_from_fa,
 )
@@ -92,3 +93,17 @@ def test_save_and_load_dti_maps(tmp_path):
     np.testing.assert_allclose(loaded["fa"], maps["fa"])
     np.testing.assert_array_equal(loaded["brain_mask"], maps["brain_mask"])
     np.testing.assert_array_equal(loaded["wm_mask"], maps["wm_mask"])
+
+
+def test_load_shared_brain_mask_writes_shared_copy(tmp_path):
+    maps = {
+        "fa": np.array([[[0.1, 0.4]]], dtype=np.float32),
+        "brain_mask": np.array([[[True, True]]]),
+        "wm_mask": np.array([[[False, True]]]),
+    }
+    save_dti_maps(str(tmp_path / "dti" / "noisy"), maps)
+    mask = load_shared_brain_mask(str(tmp_path), source_arm="noisy")
+    np.testing.assert_array_equal(mask, maps["brain_mask"])
+    assert not np.array_equal(mask, maps["wm_mask"])
+    shared = np.load(tmp_path / "dti" / "shared_brain_mask.npy").astype(bool)
+    np.testing.assert_array_equal(shared, maps["brain_mask"])

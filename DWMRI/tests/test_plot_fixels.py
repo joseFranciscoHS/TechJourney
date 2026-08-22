@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from paper_eval.plot_fixels import (
     TRIPLANAR_PLANES,
@@ -151,3 +152,42 @@ def test_apply_wm_to_panel_zeros_outside_mask():
     assert vals_out[0, 0, 0] == 0.0
     assert vals_out[1, 1, 0] == 1.0
     np.testing.assert_array_equal(dirs_out, dirs)
+
+
+def test_apply_wm_to_panel_none_is_noop():
+    bg = np.ones((4, 4), dtype=np.float32)
+    dirs = np.ones((4, 4, 3, 3), dtype=np.float32)
+    vals = np.ones((4, 4, 3), dtype=np.float32)
+    bg_out, dirs_out, vals_out = apply_wm_to_panel(bg, dirs, vals, None)
+    np.testing.assert_array_equal(bg_out, bg)
+    np.testing.assert_array_equal(dirs_out, dirs)
+    np.testing.assert_array_equal(vals_out, vals)
+
+
+def test_unmasked_figure_filename_does_not_collide_with_wm():
+    from paper_eval.plot_fixels_unmasked import unmasked_figure_filename
+
+    fname = unmasked_figure_filename("callosal_crossing")
+    assert fname == "stanford_fixels_callosal_crossing_unmasked.png"
+    assert fname != "stanford_fixels_callosal_crossing.png"
+
+
+def test_load_brain_plot_mask_errors_if_missing(tmp_path):
+    from paper_eval.plot_fixels_unmasked import load_brain_plot_mask
+
+    with pytest.raises(FileNotFoundError, match="Brain mask required"):
+        load_brain_plot_mask(str(tmp_path))
+
+
+def test_load_brain_plot_mask_reads_noisy_brain_not_wm(tmp_path):
+    from paper_eval.plot_fixels_unmasked import load_brain_plot_mask
+
+    dti = tmp_path / "dti" / "noisy"
+    dti.mkdir(parents=True)
+    brain = np.array([[[True, False]]], dtype=np.uint8)
+    wm = np.array([[[False, True]]], dtype=np.uint8)
+    np.save(dti / "brain_mask.npy", brain)
+    np.save(dti / "wm_mask.npy", wm)
+    loaded = load_brain_plot_mask(str(tmp_path))
+    np.testing.assert_array_equal(loaded, brain.astype(bool))
+    assert not np.array_equal(loaded, wm.astype(bool))

@@ -374,6 +374,51 @@ def _flatten_metric_group(d: Dict[str, Any], prefix: str = ""):
             yield key, v
 
 
+def output_roots(
+    study_root: str, csd_subdir: str = "csd", proxy_subdir: str = "proxy"
+) -> Tuple[str, str]:
+    """Study-relative CSD and proxy directories (defaults keep WM-masked outputs)."""
+    return os.path.join(study_root, csd_subdir), os.path.join(study_root, proxy_subdir)
+
+
+def resolve_shared_mask(
+    study_root: str,
+    arrays_root: str,
+    available: Sequence[str],
+    mask_mode: str,
+) -> Optional[np.ndarray]:
+    """Shared fit mask from the noisy arm so all columns use the same voxels.
+
+    Per-arm FA/brain/WM maps are still written under ``dti/<arm>/``.
+    """
+    if "noisy" not in available:
+        return None
+    if mask_mode == "wm":
+        from paper_eval.wm_mask import ensure_arm_dti, load_shared_wm_mask
+
+        for arm in available:
+            logging.info("=== DTI/WM arm=%s ===", arm)
+            ensure_arm_dti(study_root, arm)
+        shared_mask = load_shared_wm_mask(study_root, source_arm="noisy")
+        logging.info("Using shared noisy WM mask (%d voxels)", int(np.sum(shared_mask)))
+        return shared_mask
+    if mask_mode == "brain":
+        from paper_eval.wm_mask import ensure_arm_dti, load_shared_brain_mask
+
+        for arm in available:
+            logging.info("=== DTI/brain arm=%s ===", arm)
+            ensure_arm_dti(study_root, arm)
+        shared_mask = load_shared_brain_mask(study_root, source_arm="noisy")
+        logging.info(
+            "Using shared noisy brain mask (%d voxels)", int(np.sum(shared_mask))
+        )
+        return shared_mask
+    noisy_data, noisy_bvals, _ = load_arm_volume(arrays_root, "noisy")
+    b0_idx = np.where(noisy_bvals < 50)[0]
+    ref = noisy_data[..., int(b0_idx[0])] if len(b0_idx) else noisy_data.mean(axis=-1)
+    return ref > (0.05 * float(np.nanmax(ref)))
+
+
 def load_arm_volume(
     arrays_root: str, arm: str
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -444,9 +489,21 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     )
     parser.add_argument(
         "--mask-mode",
-        choices=("b0", "wm"),
+        choices=("b0", "wm", "brain"),
         default="wm",
-        help="Shared fit mask: DIPY FA>0.3 WM (default) or legacy b0 threshold",
+        help="Shared fit mask: DIPY FA>0.3 WM (default), median_otsu brain, "
+        "or legacy b0 threshold",
+    )
+    parser.add_argument(
+        "--csd-subdir",
+        default="csd",
+        help="Study-relative CSD output dir (default: csd; use csd_brain for "
+        "unmasked companion peaks)",
+    )
+    parser.add_argument(
+        "--proxy-subdir",
+        default="proxy",
+        help="Study-relative proxy-metrics dir (default: proxy)",
     )
     args = parser.parse_args(argv)
 
@@ -456,8 +513,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         repo_root, "tmp", "paper_final_k16_stanford_fixels"
     )
     arrays_root = os.path.join(study_root, "arrays")
-    csd_root = os.path.join(study_root, "csd")
-    proxy_root = os.path.join(study_root, "proxy")
+    csd_root, proxy_root = output_roots(study_root, args.csd_subdir, args.proxy_subdir)
 
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
     available = [
@@ -471,29 +527,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     if not available:
         raise SystemExit(f"No arms found under {arrays_root}")
 
-    # Shared mask from the noisy arm when available so all columns use the
-    # same voxels. Per-arm FA/WM maps are still written under dti/<arm>/.
-    shared_mask = None
-    if "noisy" in available:
-        if args.mask_mode == "wm":
-            from paper_eval.wm_mask import ensure_arm_dti, load_shared_wm_mask
-
-            for arm in available:
-                logging.info("=== DTI/WM arm=%s ===", arm)
-                ensure_arm_dti(study_root, arm)
-            shared_mask = load_shared_wm_mask(study_root, source_arm="noisy")
-            logging.info(
-                "Using shared noisy WM mask (%d voxels)", int(np.sum(shared_mask))
-            )
-        else:
-            noisy_data, noisy_bvals, _ = load_arm_volume(arrays_root, "noisy")
-            b0_idx = np.where(noisy_bvals < 50)[0]
-            ref = (
-                noisy_data[..., int(b0_idx[0])]
-                if len(b0_idx)
-                else noisy_data.mean(axis=-1)
-            )
-            shared_mask = ref > (0.05 * float(np.nanmax(ref)))
+    shared_mask = resolve_shared_mask(
+        study_root, arrays_root, available, args.mask_mode
+    )
 
     for arm in available:
         logging.info("=== CSD arm=%s ===", arm)

@@ -177,6 +177,19 @@ def load_shared_wm_mask(
     return maps["wm_mask"]
 
 
+def load_shared_brain_mask(
+    study_root: str,
+    source_arm: str = "noisy",
+    fa_thr: float = DEFAULT_FA_THR,
+) -> np.ndarray:
+    """Brain mask (median_otsu, no FA cut) for unmasked companion CSD/figures."""
+    maps = ensure_arm_dti(study_root, source_arm, fa_thr=fa_thr)
+    shared_path = os.path.join(study_root, "dti", "shared_brain_mask.npy")
+    os.makedirs(os.path.dirname(shared_path), exist_ok=True)
+    np.save(shared_path, maps["brain_mask"].astype(np.uint8))
+    return maps["brain_mask"]
+
+
 def main(argv: Optional[Sequence[str]] = None) -> None:
     import argparse
 
