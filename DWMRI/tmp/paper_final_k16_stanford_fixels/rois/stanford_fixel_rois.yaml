@@ -2,10 +2,11 @@
 # Coordinates are in the TRAINING CROP (take_x=80, take_y=106, take_z=76),
 # NOT the native full Stanford HARDI FOV.
 #
-# Status: frozen 2026-08-17 after CPU scout on noisy DTI FA + noisy CSD GFA.
-# Each bbox is 10x10 in-plane (hi-lo = 10). `plot_fixels.roi_to_cube` expands
-# the listed slice axis to a 10-voxel window centered on `index` so each
-# region can be shown in xy / xz / yz. Locators use noisy CSD GFA.
+# Status: frozen 2026-08-19 after CPU scout on noisy DIPY DTI FA (median_otsu
+# + FA > 0.3 WM mask). Each bbox is 10x10 in-plane; `plot_fixels.roi_to_cube`
+# expands the listed slice axis to a 10-voxel window centered on `index`.
+# Locators use noisy DTI FA. Cubes require mean FA >= 0.3; callosal used
+# WM-frac fallback 0.60 to stay on the CC rather than lateral high-FA WM.
 #
 # Schema (see paper_eval/plot_fixels.py):
 #   name: short id
@@ -17,25 +18,25 @@
 rois:
   - name: callosal_crossing
     axis: 2
-    index: 41
-    bbox: [[36, 46], [52, 62]]
+    index: 48
+    bbox: [[28, 38], [52, 62]]
     description: >
-      Axial 10x10 on mid-body corpus callosum / crossing (crop z=41).
-      Scout mean DTI FA=0.26 (max 0.65), CSD GFA=0.75; CSF frac=0.
+      Axial 10x10x10 on mid-body corpus callosum / crossing (crop z=43–52).
+      Scout mean DTI FA=0.468 (max 0.935), WM frac=0.783 (FA>0.3).
 
   - name: corona_radiata_crossing
     axis: 1
-    index: 58
-    bbox: [[56, 66], [47, 57]]
+    index: 54
+    bbox: [[53, 63], [41, 51]]
     description: >
-      Coronal 10x10 on right corona radiata / CST, lateral and superior to
-      ventricle (crop y=58). Scout mean DTI FA=0.34 (max 0.78), CSD GFA=0.71.
+      Coronal 10x10x10 on right corona radiata / CST, lateral and superior to
+      ventricle (crop y=49–58). Scout mean DTI FA=0.422 (max 0.802),
+      WM frac=0.806.
 
   - name: gyral_blade
     axis: 0
     index: 26
-    bbox: [[19, 29], [33, 43]]
+    bbox: [[28, 38], [36, 46]]
     description: >
-      Sagittal 10x10 on left-hemisphere gyral / subcortical WM (crop x=26).
-      Crop FOV clips a more peripheral blade. Scout mean DTI FA=0.36
-      (max 0.81), CSD GFA=0.72.
+      Sagittal 10x10x10 on left-hemisphere gyral / subcortical WM (crop x=21–30).
+      Scout mean DTI FA=0.479 (max 0.927), WM frac=0.805.

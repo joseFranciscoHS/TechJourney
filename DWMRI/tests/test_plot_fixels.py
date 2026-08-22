@@ -7,6 +7,7 @@ import numpy as np
 from paper_eval.plot_fixels import (
     TRIPLANAR_PLANES,
     _centered_window,
+    apply_wm_to_panel,
     full_slice,
     load_rois,
     locator_rectangle_xywh,
@@ -14,6 +15,7 @@ from paper_eval.plot_fixels import (
     roi_slice,
     roi_to_cube,
 )
+from paper_eval.scout_fixel_rois import score_cube
 
 
 def test_roi_slice_10x10_preserves_trailing_dims():
@@ -120,3 +122,32 @@ def test_triplanar_faces_are_10x10():
         for axis, _name in TRIPLANAR_PLANES:
             sl = roi_slice(vol, plane_roi(cube, axis))
             assert sl.shape == (10, 10, 3)
+
+
+def test_score_cube_requires_mean_fa_and_wm_fraction():
+    low = np.full((10, 10, 10), 0.2, dtype=np.float32)
+    assert score_cube(low) is None
+    mixed = np.full((10, 10, 10), 0.25, dtype=np.float32)
+    mixed[:8] = 0.5  # 80% WM, mean FA = 0.8*0.5 + 0.2*0.25 = 0.45
+    scored = score_cube(mixed, wm_frac_min=0.80, fa_mean_min=0.3)
+    assert scored is not None
+    score, stats = scored
+    assert stats["wm_frac"] == 0.8
+    assert stats["mean_fa"] > 0.3
+    sparse = np.full((10, 10, 10), 0.5, dtype=np.float32)
+    sparse[1:] = 0.1  # only 10% WM
+    assert score_cube(sparse, wm_frac_min=0.80) is None
+
+
+def test_apply_wm_to_panel_zeros_outside_mask():
+    bg = np.ones((4, 4), dtype=np.float32)
+    dirs = np.ones((4, 4, 3, 3), dtype=np.float32)
+    vals = np.ones((4, 4, 3), dtype=np.float32)
+    wm = np.zeros((4, 4), dtype=bool)
+    wm[1:3, 1:3] = True
+    bg_out, dirs_out, vals_out = apply_wm_to_panel(bg, dirs, vals, wm)
+    assert bg_out[0, 0] == 0.0
+    assert bg_out[1, 1] == 1.0
+    assert vals_out[0, 0, 0] == 0.0
+    assert vals_out[1, 1, 0] == 1.0
+    np.testing.assert_array_equal(dirs_out, dirs)

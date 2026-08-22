@@ -8,7 +8,8 @@ reimplementing their pipeline — see plan "Summary".
 
 Paper figures are one PNG per WM region: 3 planes (xy/xz/yz of a 10^3 cube)
 x locator + five volumetric arms. YAML ROIs remain 2D boxes; `roi_to_cube`
-expands the slice axis to 10 voxels centered on `index`.
+expands the slice axis to 10 voxels centered on `index`. Locator contrast is
+noisy DTI FA; glyphs are omitted outside the shared FA>0.3 WM mask.
 
 ROI convention (`stanford_fixel_rois.yaml` schema):
     name: corona_radiata_crossing
@@ -129,6 +130,22 @@ def full_slice(vol: np.ndarray, roi: Dict[str, Any]) -> np.ndarray:
     sl = [slice(None)] * vol.ndim
     sl[axis] = idx
     return vol[tuple(sl)]
+
+
+def apply_wm_to_panel(
+    background_2d: np.ndarray,
+    peak_dirs_2d: np.ndarray,
+    peak_values_2d: np.ndarray,
+    wm_2d: Optional[np.ndarray],
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Zero background and peak values outside the WM mask (same 2D face)."""
+    if wm_2d is None:
+        return background_2d, peak_dirs_2d, peak_values_2d
+    wm = np.asarray(wm_2d, dtype=bool)
+    bg = np.where(wm, np.nan_to_num(background_2d, nan=0.0), 0.0)
+    vals = np.array(peak_values_2d, copy=True)
+    vals[~wm] = 0.0
+    return bg, peak_dirs_2d, vals
 
 
 def locator_rectangle_xywh(roi: Dict[str, Any]) -> Tuple[float, float, float, float]:
@@ -257,6 +274,7 @@ def plot_fixel_figure(
     locator_vol: Optional[np.ndarray] = None,
     locator_title: str = "noisy FA",
     glyph_linewidth: float = 1.2,
+    wm_mask: Optional[np.ndarray] = None,
 ) -> str:
     """Build locator + arms x ROIs glyph grid and save it to `out_path`.
 
@@ -267,7 +285,8 @@ def plot_fixel_figure(
             (X, Y, Z, ...) arrays, same crop/shape for every arm.
         background_by_arm: `{arm: gfa_or_b0_volume}` — (X, Y, Z) background
             for each arm (typically CSD GFA on that arm's own denoised input).
-        locator_vol: optional (X, Y, Z) noisy FA (fallback GFA) for column 0.
+        locator_vol: optional (X, Y, Z) noisy FA for column 0.
+        wm_mask: optional (X, Y, Z) bool WM mask; glyphs outside it are omitted.
     """
     n_rows = len(rois)
     n_glyph_cols = len(arms)
@@ -307,6 +326,8 @@ def plot_fixel_figure(
             bg_2d = roi_slice(background_by_arm[arm], roi)
             dirs_2d = roi_slice(peaks_by_arm[arm]["peak_dirs"], roi)
             vals_2d = roi_slice(peaks_by_arm[arm]["peak_values"], roi)
+            wm_2d = roi_slice(wm_mask, roi) if wm_mask is not None else None
+            bg_2d, dirs_2d, vals_2d = apply_wm_to_panel(bg_2d, dirs_2d, vals_2d, wm_2d)
             title = arm if r == 0 else None
             plot_glyph_panel(
                 ax,
@@ -339,12 +360,13 @@ def plot_region_triplanar(
     background_by_arm: Dict[str, np.ndarray],
     locator_vol: np.ndarray,
     out_path: str,
-    locator_title: str = "noisy GFA",
+    locator_title: str = "noisy FA",
     max_peaks: int = 3,
     glyph_scale: float = 0.45,
     panel_size: float = 3.8,
     glyph_linewidth: float = 1.8,
     dpi: int = 250,
+    wm_mask: Optional[np.ndarray] = None,
 ) -> str:
     """One region: 3 orthogonal faces of a 10^3 cube x locator + volumetric arms."""
     shape = locator_vol.shape[:3]
@@ -383,11 +405,16 @@ def plot_region_triplanar(
             if arm not in peaks_by_arm or arm not in background_by_arm:
                 ax.axis("off")
                 continue
+            bg_2d = roi_slice(background_by_arm[arm], prow)
+            dirs_2d = roi_slice(peaks_by_arm[arm]["peak_dirs"], prow)
+            vals_2d = roi_slice(peaks_by_arm[arm]["peak_values"], prow)
+            wm_2d = roi_slice(wm_mask, prow) if wm_mask is not None else None
+            bg_2d, dirs_2d, vals_2d = apply_wm_to_panel(bg_2d, dirs_2d, vals_2d, wm_2d)
             plot_glyph_panel(
                 ax,
-                roi_slice(background_by_arm[arm], prow),
-                roi_slice(peaks_by_arm[arm]["peak_dirs"], prow),
-                roi_slice(peaks_by_arm[arm]["peak_values"], prow),
+                bg_2d,
+                dirs_2d,
+                vals_2d,
                 axis=axis,
                 title=arm if r == 0 else None,
                 max_peaks=max_peaks,
@@ -437,7 +464,7 @@ def main(argv=None) -> None:
         "--locator-vol",
         default=None,
         help="Optional (X,Y,Z) .npy for the locator column. "
-        "Default: noisy CSD GFA (csd/noisy/gfa.npy), else DTI FA.",
+        "Default: noisy DTI FA (dti/noisy/fa.npy).",
     )
     parser.add_argument(
         "--paper-dir",
@@ -489,6 +516,15 @@ def main(argv=None) -> None:
         logging.warning("Partial CSD grid; missing arms: %s", missing)
 
     locator_vol, locator_title = _load_locator_vol(study_root, args.locator_vol)
+    wm_mask = None
+    wm_path = os.path.join(study_root, "dti", "noisy", "wm_mask.npy")
+    if os.path.isfile(wm_path):
+        wm_mask = np.load(wm_path).astype(bool)
+        logging.info(
+            "Loaded WM mask for glyphs: %s (%d voxels)", wm_path, int(np.sum(wm_mask))
+        )
+    else:
+        logging.warning("No WM mask at %s; glyphs are unmasked", wm_path)
 
     if args.combined:
         out_path = args.out or os.path.join(fig_dir, "fixel_glyphs.png")
@@ -501,6 +537,7 @@ def main(argv=None) -> None:
             out_path,
             locator_vol=locator_vol,
             locator_title=locator_title,
+            wm_mask=wm_mask,
         )
         if present == arms:
             os.makedirs(paper_dir, exist_ok=True)
@@ -528,6 +565,7 @@ def main(argv=None) -> None:
             locator_vol,
             study_out,
             locator_title=locator_title,
+            wm_mask=wm_mask,
         )
         paper_out = os.path.join(paper_dir, fname)
         shutil.copy2(study_out, paper_out)

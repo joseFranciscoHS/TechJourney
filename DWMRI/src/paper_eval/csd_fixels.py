@@ -69,7 +69,9 @@ def fit_csd_peaks(
     response, ratio = auto_response_ssst(
         gtab, data_4d, roi_radii=roi_radii, fa_thr=fa_thr
     )
-    logging.info("CSD response: evals=%s, S0=%.4f, ratio=%.4f", response[0], response[1], ratio)
+    logging.info(
+        "CSD response: evals=%s, S0=%.4f, ratio=%.4f", response[0], response[1], ratio
+    )
     model = ConstrainedSphericalDeconvModel(gtab, response, sh_order_max=sh_order)
     peaks = peaks_from_model(
         model,
@@ -239,7 +241,11 @@ def discontinuity_rate(
 
     n_checked = int(np.sum(m))
     if n_checked == 0:
-        return {"discontinuity_rate": None, "n_voxels": 0, "angle_thresh_deg": angle_thresh_deg}
+        return {
+            "discontinuity_rate": None,
+            "n_voxels": 0,
+            "angle_thresh_deg": angle_thresh_deg,
+        }
     return {
         "discontinuity_rate": float(np.sum(flips[m]) / n_checked),
         "n_voxels": n_checked,
@@ -313,7 +319,9 @@ def compute_proxy_metrics(
                     peaks["peak_dirs"], mask=mask, reference_axis=reference_axis
                 ),
                 "discontinuity": discontinuity_rate(
-                    peaks["peak_dirs"], mask=disc_mask, angle_thresh_deg=angle_thresh_deg
+                    peaks["peak_dirs"],
+                    mask=disc_mask,
+                    angle_thresh_deg=angle_thresh_deg,
                 ),
             }
         }
@@ -366,7 +374,9 @@ def _flatten_metric_group(d: Dict[str, Any], prefix: str = ""):
             yield key, v
 
 
-def load_arm_volume(arrays_root: str, arm: str) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def load_arm_volume(
+    arrays_root: str, arm: str
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Load `arrays/<arm>/denoised_<arm>.npy` + bvals/bvecs."""
     arm_dir = os.path.join(arrays_root, arm)
     npy = os.path.join(arm_dir, f"denoised_{arm}.npy")
@@ -432,6 +442,12 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         action="store_true",
         help="Skip cross-arm proxy metrics (per-arm CSD only)",
     )
+    parser.add_argument(
+        "--mask-mode",
+        choices=("b0", "wm"),
+        default="wm",
+        help="Shared fit mask: DIPY FA>0.3 WM (default) or legacy b0 threshold",
+    )
     args = parser.parse_args(argv)
 
     script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -444,24 +460,40 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     proxy_root = os.path.join(study_root, "proxy")
 
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
-    available = [a for a in arms if os.path.isfile(os.path.join(arrays_root, a, f"denoised_{a}.npy"))]
+    available = [
+        a
+        for a in arms
+        if os.path.isfile(os.path.join(arrays_root, a, f"denoised_{a}.npy"))
+    ]
     missing = [a for a in arms if a not in available]
     if missing:
         logging.warning("Skipping arms with no exported volume: %s", missing)
     if not available:
         raise SystemExit(f"No arms found under {arrays_root}")
 
-    # Shared mask from the noisy arm when available.
+    # Shared mask from the noisy arm when available so all columns use the
+    # same voxels. Per-arm FA/WM maps are still written under dti/<arm>/.
     shared_mask = None
     if "noisy" in available:
-        noisy_data, noisy_bvals, _ = load_arm_volume(arrays_root, "noisy")
-        b0_idx = np.where(noisy_bvals < 50)[0]
-        ref = (
-            noisy_data[..., int(b0_idx[0])]
-            if len(b0_idx)
-            else noisy_data.mean(axis=-1)
-        )
-        shared_mask = ref > (0.05 * float(np.nanmax(ref)))
+        if args.mask_mode == "wm":
+            from paper_eval.wm_mask import ensure_arm_dti, load_shared_wm_mask
+
+            for arm in available:
+                logging.info("=== DTI/WM arm=%s ===", arm)
+                ensure_arm_dti(study_root, arm)
+            shared_mask = load_shared_wm_mask(study_root, source_arm="noisy")
+            logging.info(
+                "Using shared noisy WM mask (%d voxels)", int(np.sum(shared_mask))
+            )
+        else:
+            noisy_data, noisy_bvals, _ = load_arm_volume(arrays_root, "noisy")
+            b0_idx = np.where(noisy_bvals < 50)[0]
+            ref = (
+                noisy_data[..., int(b0_idx[0])]
+                if len(b0_idx)
+                else noisy_data.mean(axis=-1)
+            )
+            shared_mask = ref > (0.05 * float(np.nanmax(ref)))
 
     for arm in available:
         logging.info("=== CSD arm=%s ===", arm)

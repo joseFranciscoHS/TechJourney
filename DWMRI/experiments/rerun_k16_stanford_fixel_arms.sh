@@ -17,8 +17,9 @@
 #   RUN_EXISTING=1      --skip-train export for DRCNet-3D + Restormer-3D (GPU)
 #   RUN_TRAIN_2D=1      train Res-CNN-2D + Restormer-2D on Stanford (GPU)
 #   RUN_TRAIN_LARGE=1   train Restormer-3D large on Stanford (GPU)
-#   RUN_CSD=1           fit CSD+peaks + proxy metrics (CPU)
-#   RUN_FIGURE=1        build glyph figure (CPU; frozen 10x10 WM ROIs)
+#   RUN_DTI=1           DIPY median_otsu + DTI FA>0.3 WM masks (CPU)
+#   RUN_CSD=1           fit CSD+peaks + proxy metrics on shared WM (CPU)
+#   RUN_FIGURE=1        build glyph figure (CPU; frozen 10x10x10 WM cubes)
 #
 # Phase-0 only (validate critical path on Restormer-3D):
 #   RUN_BASELINES=0 RUN_EXISTING=1 RUN_TRAIN_2D=0 RUN_TRAIN_LARGE=0 \
@@ -39,6 +40,7 @@ RUN_BASELINES="${RUN_BASELINES:-1}"
 RUN_EXISTING="${RUN_EXISTING:-1}"
 RUN_TRAIN_2D="${RUN_TRAIN_2D:-1}"
 RUN_TRAIN_LARGE="${RUN_TRAIN_LARGE:-1}"
+RUN_DTI="${RUN_DTI:-1}"
 RUN_CSD="${RUN_CSD:-1}"
 RUN_FIGURE="${RUN_FIGURE:-1}"
 EXISTING_ARMS="${EXISTING_ARMS:-drcnet3d,restormer3d}"
@@ -48,11 +50,12 @@ CKPT_DRCNET="$JUNE_RERUN/drcnet_hybrid_rgs/checkpoints/stanford/b1000/rgs_G150_K
 CKPT_RESTORMER="$JUNE_RERUN/restormer_hybrid_rgs/checkpoints/stanford/b1000/rgs_G150_K16/noise_rician_sigma_0.01/learning_rate_0.00045/stage_3_patch16/best_loss_checkpoint.pth"
 
 mkdir -p "$RERUN_OUT/runs" "$RERUN_OUT/arrays" "$RERUN_OUT/csd" \
-         "$RERUN_OUT/proxy" "$RERUN_OUT/figures" "$RERUN_OUT/rois"
+         "$RERUN_OUT/proxy" "$RERUN_OUT/figures" "$RERUN_OUT/rois" \
+         "$RERUN_OUT/dti"
 
 echo "RERUN_OUT=$RERUN_OUT"
 echo "RERUN_REGISTRY=$RERUN_REGISTRY"
-echo "RUN_BASELINES=$RUN_BASELINES RUN_EXISTING=$RUN_EXISTING RUN_TRAIN_2D=$RUN_TRAIN_2D RUN_TRAIN_LARGE=$RUN_TRAIN_LARGE RUN_CSD=$RUN_CSD RUN_FIGURE=$RUN_FIGURE"
+echo "RUN_BASELINES=$RUN_BASELINES RUN_EXISTING=$RUN_EXISTING RUN_TRAIN_2D=$RUN_TRAIN_2D RUN_TRAIN_LARGE=$RUN_TRAIN_LARGE RUN_DTI=$RUN_DTI RUN_CSD=$RUN_CSD RUN_FIGURE=$RUN_FIGURE"
 
 # Shared Stanford K=16 Hybrid RGS protocol (matches June rerun finals).
 STANFORD_SHARED=(
@@ -172,11 +175,23 @@ fi
 cd "$ROOT"
 
 # ---------------------------------------------------------------------------
-# CSD + proxy metrics (CPU)
+# DTI FA + WM masks (CPU; advisor median_otsu + FA>0.3)
+# ---------------------------------------------------------------------------
+if [[ "$RUN_DTI" == "1" ]]; then
+  python -m paper_eval.wm_mask \
+    --study-root "$RERUN_OUT" \
+    --arms noisy,mppca,drcnet3d,restormer3d,restormer3d_large \
+    2>&1 | tee "$RERUN_OUT/runs/dti_wm_masks.log"
+fi
+
+# ---------------------------------------------------------------------------
+# CSD + proxy metrics (CPU; shared noisy WM mask)
 # ---------------------------------------------------------------------------
 if [[ "$RUN_CSD" == "1" ]]; then
   python -m paper_eval.csd_fixels \
     --study-root "$RERUN_OUT" \
+    --mask-mode wm \
+    --arms noisy,mppca,drcnet3d,restormer3d,restormer3d_large \
     2>&1 | tee "$RERUN_OUT/runs/csd_all_arms.log"
 fi
 

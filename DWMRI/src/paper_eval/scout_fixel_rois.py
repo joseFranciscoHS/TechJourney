@@ -1,13 +1,10 @@
-"""CPU scout for 10x10 white-matter boxes on the Stanford training crop.
+"""CPU scout for 10x10x10 white-matter cubes on the Stanford training crop.
 
-Searches noisy CSD GFA (fallback: DTI FA) for high-anisotropy, low-CSF 10x10
-windows on one axial, one coronal, and one sagittal slice. Writes locator
-preview PNGs and prints candidate YAML. Coordinates are crop-space
-(take_x=80, take_y=106, take_z=76), not native Stanford HARDI.
-
-Do not use CSD mask.npy as a WM mask: it is b0 > 0.05 * max(b0) and keeps
-ventricles. Air is excluded with a loose b0 floor; CSF is rejected via low
-GFA/FA. DTI FA on this noisy crop is too sparse for 10x10 mean-FA windows.
+Searches noisy DTI FA (DIPY median_otsu + FA > 0.3 WM mask) for cubes with
+high mean FA and high WM fraction in the callosal, corona-radiata, and gyral
+neighborhoods. Coordinates are crop-space (take_x=80, take_y=106, take_z=76),
+not native Stanford HARDI. YAML still stores a 2D face (axis/index/bbox);
+``plot_fixels.roi_to_cube`` reconstructs the 10^3 cube.
 """
 
 from __future__ import annotations
@@ -23,27 +20,34 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 
-from paper_eval.dti_metrics import compute_dti_maps
-from paper_eval.plot_fixels import full_slice, plot_locator_panel
+from paper_eval.plot_fixels import (
+    CUBE_SIZE,
+    _other_axes,
+    full_slice,
+    plane_roi,
+    plot_locator_panel,
+    roi_to_cube,
+)
+from paper_eval.wm_mask import (
+    DEFAULT_FA_THR,
+    dti_arm_dir,
+    ensure_arm_dti,
+    has_dti_maps,
+    load_dti_maps,
+)
 
-WINDOW = 10
+WINDOW = CUBE_SIZE
 
-# TODO: tech debt — FA_MEAN_MIN / GFA_MEAN_MIN / FA_CSF_MAX / MAX_CSF_FRAC /
-# MIN_INSIDE_FRAC are unvalidated WM vs CSF heuristics on this Stanford crop.
-# Noisy DTI FA is sparse (10x10 mean FA rarely reaches 0.4), so GFA from the
-# existing noisy CSD is the primary inside-WM check; FA+b0 still reject CSF.
-FA_MEAN_MIN = 0.12
-GFA_MEAN_MIN = 0.50
-FA_CSF_MAX = 0.15
-MAX_CSF_FRAC = 0.20
-MIN_INSIDE_FRAC = 0.80
-B0_AIR_FRAC = 0.05
-B0_BRIGHT_Q = 0.95
+# TODO: tech debt — FA_MEAN_MIN / WM_FRAC_MIN are advisor FA>0.3 heuristics on
+# this noisy Stanford crop; if no cube reaches WM_FRAC_MIN, scout falls back
+# to WM_FRAC_FALLBACK rather than lowering the FA threshold.
+FA_MEAN_MIN = DEFAULT_FA_THR
+WM_FRAC_MIN = 0.80
+WM_FRAC_FALLBACK = 0.60
 STRIDE = 1
 
 # Named targets: mid-axial CC/crossing, mid-coronal corona radiata, sagittal
-# gyral WM (peripheral, not ventricle). Ranges are inclusive slice indices and
-# inclusive window-start limits on the two in-plane axes (other[0], other[1]).
+# gyral WM. Ranges are inclusive cube-origin limits on (axis, other[0], other[1]).
 ROI_SPECS: List[Dict[str, Any]] = [
     {
         "name": "callosal_crossing",
@@ -89,224 +93,187 @@ ROI_SPECS: List[Dict[str, Any]] = [
         "b1_hi": 62,
         "prefer": "peripheral",
         "description": (
-            "sagittal gyral WM blade (lateral high-GFA, not midline ventricle)"
+            "sagittal gyral WM blade (lateral high-FA, not midline ventricle)"
         ),
     },
 ]
 
-
-def _load_noisy_volume(
-    arrays_root: str, arm: str = "noisy"
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Load denoised_<arm>.npy with .nii.gz fallback (plot_stanford_stage1 style)."""
-    import nibabel as nib
-
-    arm_dir = os.path.join(arrays_root, arm)
-    npy = os.path.join(arm_dir, f"denoised_{arm}.npy")
-    nii = os.path.join(arm_dir, f"denoised_{arm}.nii.gz")
-    if os.path.isfile(npy):
-        try:
-            data = np.load(npy)
-        except ValueError:
-            if not os.path.isfile(nii):
-                raise
-            data = np.asanyarray(nib.load(nii).dataobj, dtype=np.float32)
-    elif os.path.isfile(nii):
-        data = np.asanyarray(nib.load(nii).dataobj, dtype=np.float32)
-    else:
-        raise FileNotFoundError(f"Missing noisy volume: {npy} or {nii}")
-    bvals = np.loadtxt(os.path.join(arm_dir, "bvals")).ravel()
-    bvecs = np.loadtxt(os.path.join(arm_dir, "bvecs"))
-    if bvecs.shape[0] == 3:
-        bvecs = bvecs.T
-    return np.asarray(data), bvals, bvecs
+# Previous (low-FA) cubes: nudge the new 10^3 windows toward those edges
+# rather than the global FA maximum (single-fiber bundles).
+ANCHOR_ORIGINS: Dict[str, Tuple[int, int, int]] = {
+    "callosal_crossing": (36, 52, 36),
+    "corona_radiata_crossing": (56, 53, 47),
+    "gyral_blade": (21, 19, 33),
+}
 
 
 def load_locator_contrast(
     study_root: str,
     cache_path: Optional[str] = None,
 ) -> Tuple[np.ndarray, str]:
-    """Return noisy CSD GFA for locators, else DTI FA.
+    """Return noisy DTI FA for locators (WM-mask recipe), never CSD GFA."""
+    fa_path = os.path.join(dti_arm_dir(study_root, "noisy"), "fa.npy")
+    if os.path.isfile(fa_path):
+        logging.info("Using noisy DTI FA for locator: %s", fa_path)
+        return np.nan_to_num(np.load(fa_path), nan=0.0), "noisy FA"
 
-    DTI FA on this noisy crop is sparse; GFA is the working WM contrast.
-    """
-    gfa_path = os.path.join(study_root, "csd", "noisy", "gfa.npy")
-    if os.path.isfile(gfa_path):
-        logging.info("Using noisy CSD GFA for locator: %s", gfa_path)
-        return np.nan_to_num(np.load(gfa_path), nan=0.0), "noisy GFA"
-
-    cache_path = cache_path or os.path.join(study_root, "figures", "noisy_fa.npy")
-    if os.path.isfile(cache_path):
-        logging.info("Loading cached noisy FA: %s", cache_path)
-        return np.load(cache_path), "noisy FA"
-
-    arrays_root = os.path.join(study_root, "arrays")
-    try:
-        data, bvals, bvecs = _load_noisy_volume(arrays_root, "noisy")
-    except FileNotFoundError:
-        gfa_path = os.path.join(study_root, "csd", "noisy", "gfa.npy")
-        if os.path.isfile(gfa_path):
-            logging.warning("Noisy DWI missing; using CSD GFA for locator/scout")
-            return np.nan_to_num(np.load(gfa_path), nan=0.0), "noisy GFA"
-        raise
-
-    b0_idx = np.where(bvals < 50)[0]
-    b0 = data[..., int(b0_idx[0])] if len(b0_idx) else data.mean(axis=-1)
-    air_thr = B0_AIR_FRAC * float(np.nanmax(b0))
-    mask = np.isfinite(b0) & (b0 > air_thr)
-    logging.info("Fitting noisy DTI FA on mask=%d voxels", int(np.sum(mask)))
-    maps = compute_dti_maps(data, bvals, bvecs)
+    maps = ensure_arm_dti(study_root, "noisy")
     fa = np.nan_to_num(np.asarray(maps["fa"], dtype=np.float32), nan=0.0)
-    fa = np.where(mask, fa, 0.0)
-    os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
-    np.save(cache_path, fa)
-    logging.info("Cached noisy FA: %s", cache_path)
+    if cache_path:
+        os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
+        np.save(cache_path, fa)
     return fa, "noisy FA"
 
 
-def _b0_map(study_root: str, shape: Tuple[int, ...]) -> np.ndarray:
-    arrays_root = os.path.join(study_root, "arrays")
-    try:
-        data, bvals, _ = _load_noisy_volume(arrays_root, "noisy")
-    except FileNotFoundError:
-        return np.zeros(shape[:3], dtype=np.float32)
-    b0_idx = np.where(bvals < 50)[0]
-    b0 = data[..., int(b0_idx[0])] if len(b0_idx) else data.mean(axis=-1)
-    return np.asarray(b0, dtype=np.float32)
+def _origin_range(lo: int, hi: int, axis_len: int, size: int) -> List[int]:
+    start = max(0, int(lo))
+    stop = min(axis_len - size, int(hi))
+    if stop < start:
+        return []
+    return list(range(start, stop + 1, STRIDE))
 
 
-def _slice_index_range(spec: Dict[str, Any], axis_len: int) -> List[int]:
-    lo = max(0, int(spec["index_lo"]))
-    hi = min(axis_len - 1, int(spec["index_hi"]))
-    idxs = list(range(lo, hi + 1))
+def _cube_origin_ranges(
+    spec: Dict[str, Any], shape: Sequence[int], size: int = WINDOW
+) -> Tuple[List[int], List[int], List[int]]:
+    """Origin lists (x0, y0, z0) for 10^3 cubes inside ``spec`` bounds."""
+    axis = int(spec["axis"])
+    other = _other_axes(axis)
+    ax_starts = _origin_range(
+        spec["index_lo"], spec["index_hi"], int(shape[axis]), size
+    )
     if "index_lo_alt" in spec:
-        lo2 = max(0, int(spec["index_lo_alt"]))
-        hi2 = min(axis_len - 1, int(spec["index_hi_alt"]))
-        idxs.extend(range(lo2, hi2 + 1))
-    return idxs
-
-
-def _window_starts(spec: Dict[str, Any], h: int, w: int) -> Tuple[List[int], range]:
-    i_starts: List[int] = []
-    i0 = max(0, int(spec["b0_lo"]))
-    i1 = min(h - WINDOW, int(spec["b0_hi"]))
-    i_starts.extend(range(i0, i1 + 1, STRIDE))
+        ax_starts.extend(
+            _origin_range(
+                spec["index_lo_alt"],
+                spec["index_hi_alt"],
+                int(shape[axis]),
+                size,
+            )
+        )
+    o0_starts = _origin_range(spec["b0_lo"], spec["b0_hi"], int(shape[other[0]]), size)
     if "b0_lo_alt" in spec:
-        i0a = max(0, int(spec["b0_lo_alt"]))
-        i1a = min(h - WINDOW, int(spec["b0_hi_alt"]))
-        i_starts.extend(range(i0a, i1a + 1, STRIDE))
-    j0 = max(0, int(spec["b1_lo"]))
-    j1 = min(w - WINDOW, int(spec["b1_hi"]))
-    return i_starts, range(j0, j1 + 1, STRIDE)
+        o0_starts.extend(
+            _origin_range(
+                spec["b0_lo_alt"],
+                spec["b0_hi_alt"],
+                int(shape[other[0]]),
+                size,
+            )
+        )
+    o1_starts = _origin_range(spec["b1_lo"], spec["b1_hi"], int(shape[other[1]]), size)
+    starts = [[] for _ in range(3)]
+    starts[axis] = sorted(set(ax_starts))
+    starts[other[0]] = sorted(set(o0_starts))
+    starts[other[1]] = sorted(set(o1_starts))
+    return starts[0], starts[1], starts[2]
 
 
-def _prefer_bonus(spec: Dict[str, Any], i: int, j: int, h: int, w: int) -> float:
+def _prefer_bonus_3d(
+    spec: Dict[str, Any], x0: int, y0: int, z0: int, shape: Sequence[int]
+) -> float:
     """Small score nudge toward CC-center / superior CR / peripheral gyral WM."""
     prefer = spec.get("prefer")
-    cy, cx = 0.5 * (h - WINDOW), 0.5 * (w - WINDOW)
+    cx = 0.5 * (int(shape[0]) - WINDOW)
+    cy = 0.5 * (int(shape[1]) - WINDOW)
+    cz = 0.5 * (int(shape[2]) - WINDOW)
     if prefer == "central":
-        dist = ((i - cy) ** 2 + (j - cx) ** 2) ** 0.5
+        dist = ((x0 - cx) ** 2 + (y0 - cy) ** 2 + (z0 - cz) ** 2) ** 0.5
         return -0.002 * dist
     if prefer == "superior":
-        # Coronal bbox other axes are (x, z); higher j is superior when axis=1.
-        return 0.001 * float(j)
+        return 0.001 * float(z0)
     if prefer == "peripheral":
-        dist = ((i - cy) ** 2 + (j - cx) ** 2) ** 0.5
+        dist = ((x0 - cx) ** 2 + (y0 - cy) ** 2) ** 0.5
         return 0.002 * dist
     return 0.0
 
 
-def score_window(
-    fa_win: np.ndarray,
-    b0_win: np.ndarray,
-    gfa_win: Optional[np.ndarray],
-    b0_bright_thr: float,
-    b0_air_thr: float,
+def _anchor_bonus(name: str, x0: int, y0: int, z0: int) -> float:
+    anchor = ANCHOR_ORIGINS.get(name)
+    if anchor is None:
+        return 0.0
+    dist = abs(x0 - anchor[0]) + abs(y0 - anchor[1]) + abs(z0 - anchor[2])
+    return -0.01 * float(dist)
+
+
+def score_cube(
+    fa_cube: np.ndarray,
+    wm_frac_min: float = WM_FRAC_MIN,
+    fa_mean_min: float = FA_MEAN_MIN,
+    fa_thr: float = DEFAULT_FA_THR,
 ) -> Optional[Tuple[float, Dict[str, float]]]:
-    if fa_win.shape != (WINDOW, WINDOW) or b0_win.shape != (WINDOW, WINDOW):
+    """Score a 10^3 FA cube; None if it fails the WM/FA gates."""
+    if fa_cube.shape != (WINDOW, WINDOW, WINDOW):
         return None
-    inside = b0_win > b0_air_thr
-    inside_frac = float(np.mean(inside))
-    if inside_frac < MIN_INSIDE_FRAC:
+    fa = np.nan_to_num(np.asarray(fa_cube, dtype=np.float32), nan=0.0)
+    mean_fa = float(np.mean(fa))
+    if mean_fa < fa_mean_min:
         return None
-    mean_fa = float(np.mean(fa_win[inside])) if np.any(inside) else 0.0
-    if mean_fa < FA_MEAN_MIN:
+    wm_frac = float(np.mean(fa > fa_thr))
+    if wm_frac < wm_frac_min:
         return None
-    mean_gfa = 0.0
-    if gfa_win is not None and gfa_win.shape == fa_win.shape:
-        mean_gfa = float(np.mean(gfa_win[inside])) if np.any(inside) else 0.0
-        if mean_gfa < GFA_MEAN_MIN:
-            return None
-    # CSF is dark on FA and bright on b0; AND (not OR) so WM is not dropped.
-    csf = inside & (fa_win < FA_CSF_MAX) & (b0_win >= b0_bright_thr)
-    csf_frac = float(np.mean(csf))
-    if csf_frac > MAX_CSF_FRAC:
-        return None
-    stats = {
-        "mean_fa": mean_fa,
-        "mean_gfa": mean_gfa,
-        "csf_frac": csf_frac,
-        "inside_frac": inside_frac,
-    }
-    return mean_fa + 0.35 * mean_gfa - 0.5 * csf_frac, stats
+    stats = {"mean_fa": mean_fa, "wm_frac": wm_frac, "max_fa": float(np.max(fa))}
+    return mean_fa + 0.5 * wm_frac, stats
 
 
-def scout_roi(
+def cube_to_roi(
+    name: str,
+    axis: int,
+    x0: int,
+    y0: int,
+    z0: int,
+    size: int = WINDOW,
+    **extra: Any,
+) -> Dict[str, Any]:
+    """YAML-style 2D ROI whose ``roi_to_cube`` recovers this 10^3 window."""
+    cube = (
+        (x0, x0 + size),
+        (y0, y0 + size),
+        (z0, z0 + size),
+    )
+    roi = plane_roi(cube, axis, name=name)
+    roi.update(extra)
+    roi["name"] = name
+    return roi
+
+
+def scout_cube_roi(
     spec: Dict[str, Any],
     fa: np.ndarray,
-    b0: np.ndarray,
-    b0_air_thr: float,
-    b0_bright_thr: float,
-    gfa: Optional[np.ndarray] = None,
+    wm_frac_min: float = WM_FRAC_MIN,
     top_k: int = 5,
 ) -> List[Dict[str, Any]]:
-    axis = int(spec["axis"])
-    shape = fa.shape
+    shape = fa.shape[:3]
+    x_starts, y_starts, z_starts = _cube_origin_ranges(spec, shape)
     hits: List[Dict[str, Any]] = []
-    for idx in _slice_index_range(spec, shape[axis]):
-        roi_ref = {"axis": axis, "index": idx, "bbox": [[0, 1], [0, 1]]}
-        fa_2d = np.asarray(full_slice(fa, roi_ref), dtype=np.float32)
-        b0_2d = np.asarray(full_slice(b0, roi_ref), dtype=np.float32)
-        gfa_2d = (
-            np.asarray(full_slice(gfa, roi_ref), dtype=np.float32)
-            if gfa is not None
-            else None
-        )
-        if fa_2d.ndim != 2:
-            fa_2d = np.take(fa, idx, axis=axis)
-            b0_2d = np.take(b0, idx, axis=axis)
-            gfa_2d = np.take(gfa, idx, axis=axis) if gfa is not None else None
-        h, w = fa_2d.shape
-        i_range, j_range = _window_starts(spec, h, w)
-        for i in i_range:
-            for j in j_range:
-                fa_win = fa_2d[i : i + WINDOW, j : j + WINDOW]
-                b0_win = b0_2d[i : i + WINDOW, j : j + WINDOW]
-                gfa_win = (
-                    gfa_2d[i : i + WINDOW, j : j + WINDOW]
-                    if gfa_2d is not None
-                    else None
-                )
-                scored = score_window(
-                    fa_win, b0_win, gfa_win, b0_bright_thr, b0_air_thr
-                )
+    axis = int(spec["axis"])
+    for x0 in x_starts:
+        for y0 in y_starts:
+            for z0 in z_starts:
+                cube = fa[x0 : x0 + WINDOW, y0 : y0 + WINDOW, z0 : z0 + WINDOW]
+                scored = score_cube(cube, wm_frac_min=wm_frac_min)
                 if scored is None:
                     continue
                 score, stats = scored
-                score = score + _prefer_bonus(spec, i, j, h, w)
-                hits.append(
-                    {
-                        "name": spec["name"],
-                        "axis": axis,
-                        "index": int(idx),
-                        "bbox": [[int(i), int(i + WINDOW)], [int(j), int(j + WINDOW)]],
-                        "score": float(score),
-                        "mean_fa": stats["mean_fa"],
-                        "mean_gfa": stats["mean_gfa"],
-                        "csf_frac": stats["csf_frac"],
-                        "description": spec["description"],
-                    }
+                score = (
+                    score
+                    + _prefer_bonus_3d(spec, x0, y0, z0, shape)
+                    + _anchor_bonus(spec["name"], x0, y0, z0)
                 )
+                roi = cube_to_roi(
+                    spec["name"],
+                    axis,
+                    x0,
+                    y0,
+                    z0,
+                    score=float(score),
+                    mean_fa=stats["mean_fa"],
+                    wm_frac=stats["wm_frac"],
+                    max_fa=stats["max_fa"],
+                    origin=[int(x0), int(y0), int(z0)],
+                    description=spec["description"],
+                )
+                hits.append(roi)
     hits.sort(key=lambda d: d["score"], reverse=True)
     return hits[:top_k]
 
@@ -316,17 +283,17 @@ def write_scout_png(
     roi: Dict[str, Any],
     out_path: str,
     title: str,
-    gfa: Optional[np.ndarray] = None,
+    wm: Optional[np.ndarray] = None,
 ) -> str:
-    n = 2 if gfa is not None else 1
+    n = 2 if wm is not None else 1
     fig, axes = plt.subplots(1, n, figsize=(4.2 * n, 4.2), squeeze=False)
     plot_locator_panel(axes[0][0], full_slice(fa, roi), roi, title=f"{title} (FA)")
-    if gfa is not None:
+    if wm is not None:
         plot_locator_panel(
             axes[0][1],
-            np.nan_to_num(full_slice(gfa, roi), nan=0.0),
+            np.asarray(full_slice(wm, roi), dtype=np.float32),
             roi,
-            title=f"{title} (GFA)",
+            title=f"{title} (WM)",
         )
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     fig.savefig(out_path, dpi=160, bbox_inches="tight")
@@ -346,8 +313,8 @@ def format_roi_yaml(rois: Sequence[Dict[str, Any]]) -> str:
                 "bbox": roi["bbox"],
                 "description": (
                     f"{roi['description']} (scout mean FA={roi['mean_fa']:.3f}, "
-                    f"mean GFA={roi.get('mean_gfa', 0.0):.3f}, "
-                    f"CSF frac={roi['csf_frac']:.3f})."
+                    f"WM frac={roi.get('wm_frac', 0.0):.3f}, "
+                    f"max FA={roi.get('max_fa', 0.0):.3f})."
                 ),
             }
         )
@@ -358,7 +325,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="Scout 10x10 WM ROIs on noisy Stanford FA"
+        description="Scout 10x10x10 WM cubes on noisy Stanford FA (FA>0.3)"
     )
     parser.add_argument("--study-root", default=None)
     parser.add_argument("--out-dir", default=None, help="Directory for scout_*.png")
@@ -372,68 +339,90 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     )
     out_dir = args.out_dir or os.path.join(study_root, "figures")
 
-    fa, contrast = load_locator_contrast(study_root)
-    gfa_path = os.path.join(study_root, "csd", "noisy", "gfa.npy")
-    gfa = None
-    if os.path.isfile(gfa_path):
-        gfa = np.nan_to_num(np.load(gfa_path), nan=0.0)
-    b0 = _b0_map(study_root, fa.shape)
-    b0_air_thr = B0_AIR_FRAC * float(np.nanmax(b0)) if np.nanmax(b0) > 0 else 0.0
-    in_brain = b0 > b0_air_thr
-    if np.any(in_brain):
-        b0_bright_thr = float(np.quantile(b0[in_brain], B0_BRIGHT_Q))
-    else:
-        b0_bright_thr = float("inf")
+    maps = (
+        load_dti_maps(dti_arm_dir(study_root, "noisy"))
+        if has_dti_maps(dti_arm_dir(study_root, "noisy"))
+        else ensure_arm_dti(study_root, "noisy")
+    )
+    fa = np.nan_to_num(np.asarray(maps["fa"], dtype=np.float32), nan=0.0)
+    wm = np.asarray(maps["wm_mask"], dtype=bool)
     logging.info(
-        "Scout contrast=%s shape=%s b0_air=%.4f b0_bright=%.4f",
-        contrast,
+        "Scout FA shape=%s mean=%.3f wm_voxels=%d",
         fa.shape,
-        b0_air_thr,
-        b0_bright_thr,
+        float(np.mean(fa[wm])) if np.any(wm) else 0.0,
+        int(np.sum(wm)),
     )
 
     chosen: List[Dict[str, Any]] = []
     for spec in ROI_SPECS:
-        hits = scout_roi(
-            spec, fa, b0, b0_air_thr, b0_bright_thr, gfa=gfa, top_k=args.top_k
-        )
+        hits = scout_cube_roi(spec, fa, wm_frac_min=WM_FRAC_MIN, top_k=args.top_k)
+        used_frac = WM_FRAC_MIN
+        anchor = ANCHOR_ORIGINS.get(spec["name"])
+        far_from_anchor = False
+        if hits and anchor is not None:
+            o = hits[0].get("origin") or [0, 0, 0]
+            # TODO: tech debt — L1>15 "far from previous cube" is an unvalidated
+            # neighborhood size; it only exists so FA>0.3 cubes stay on CC/CR/gyral
+            # anatomy instead of drifting to the highest-FA single-fiber WM.
+            far_from_anchor = (
+                abs(int(o[0]) - anchor[0])
+                + abs(int(o[1]) - anchor[1])
+                + abs(int(o[2]) - anchor[2])
+            ) > 15
+        if (not hits) or far_from_anchor:
+            logging.warning(
+                "Retrying %s at WM_FRAC_FALLBACK=%.2f (hits=%d far=%s)",
+                spec["name"],
+                WM_FRAC_FALLBACK,
+                len(hits),
+                far_from_anchor,
+            )
+            hits = scout_cube_roi(
+                spec, fa, wm_frac_min=WM_FRAC_FALLBACK, top_k=args.top_k
+            )
+            used_frac = WM_FRAC_FALLBACK
         if not hits:
-            logging.warning("No 10x10 WM window found for %s", spec["name"])
+            logging.warning("No 10x10x10 WM cube found for %s", spec["name"])
             continue
         best = hits[0]
+        best["wm_frac_gate"] = used_frac
         chosen.append(best)
+        cube = roi_to_cube(best, fa.shape)
         logging.info(
-            "Best %s: axis=%s index=%s bbox=%s mean_fa=%.3f mean_gfa=%.3f csf_frac=%.3f",
+            "Best %s: axis=%s index=%s bbox=%s origin=%s cube=%s "
+            "mean_fa=%.3f wm_frac=%.3f gate=%.2f",
             best["name"],
             best["axis"],
             best["index"],
             best["bbox"],
+            best.get("origin"),
+            cube,
             best["mean_fa"],
-            best.get("mean_gfa", 0.0),
-            best["csf_frac"],
+            best.get("wm_frac", 0.0),
+            used_frac,
         )
         for rank, hit in enumerate(hits, start=1):
             logging.info(
-                "  candidate %d: index=%s bbox=%s mean_fa=%.3f mean_gfa=%.3f "
-                "csf_frac=%.3f score=%.3f",
+                "  candidate %d: index=%s bbox=%s origin=%s mean_fa=%.3f "
+                "wm_frac=%.3f score=%.3f",
                 rank,
                 hit["index"],
                 hit["bbox"],
+                hit.get("origin"),
                 hit["mean_fa"],
-                hit.get("mean_gfa", 0.0),
-                hit["csf_frac"],
+                hit.get("wm_frac", 0.0),
                 hit["score"],
             )
         title = (
             f"{best['name']}  axis={best['axis']} idx={best['index']}  "
-            f"FA={best['mean_fa']:.2f}"
+            f"FA={best['mean_fa']:.2f} WM={best.get('wm_frac', 0.0):.2f}"
         )
         write_scout_png(
             fa,
             best,
             os.path.join(out_dir, f"scout_{best['name']}.png"),
             title=title,
-            gfa=gfa,
+            wm=wm.astype(np.float32),
         )
 
     print(format_roi_yaml(chosen))

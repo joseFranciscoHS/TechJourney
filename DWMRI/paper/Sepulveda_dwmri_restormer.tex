@@ -763,21 +763,21 @@ FiLM conditioning also transfers to Stanford without architectural changes. The 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/stanford_fixels_callosal_crossing.png}
-  \caption{Qualitative CSD fixel glyphs on a $10\times10\times10$ white-matter cube through the corpus callosum / crossing fibers of the Stanford HARDI training crop (no fixel ground truth). Rows are orthogonal faces of the same cube (xy, xz, yz). The first column is noisy CSD GFA of the full slice with a red box; remaining columns are noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, and Restormer3D-large. This figure is a qualitative visualization only and does not support claims of improved microstructure.}
+  \caption{Qualitative CSD fixel glyphs on a $10\times10\times10$ white-matter cube through the corpus callosum / crossing fibers of the Stanford HARDI training crop (no fixel ground truth). White matter is defined with DIPY \texttt{median\_otsu} plus DTI FA $>0.3$; CSD peaks are fit only inside that shared noisy-arm mask. Rows are orthogonal faces of the same cube (xy, xz, yz). The first column is noisy DTI FA of the full slice with a red box; remaining columns are noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, and Restormer3D-large. Glyphs outside the FA $>0.3$ mask are omitted. This figure is a qualitative visualization only and does not support claims of improved microstructure.}
   \label{fig:stanford_fixels_callosal}
 \end{figure}
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/stanford_fixels_corona_radiata_crossing.png}
-  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal} for a $10\times10\times10$ corona radiata / CST cube (noisy GFA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
+  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal} for a $10\times10\times10$ corona radiata / CST cube inside DIPY FA $>0.3$ white matter (noisy DTI FA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
   \label{fig:stanford_fixels_corona}
 \end{figure}
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/stanford_fixels_gyral_blade.png}
-  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal} for a $10\times10\times10$ gyral / subcortical WM cube on the training crop (noisy GFA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
+  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal} for a $10\times10\times10$ gyral / subcortical WM cube on the training crop inside DIPY FA $>0.3$ white matter (noisy DTI FA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
   \label{fig:stanford_fixels_gyral}
 \end{figure}
 
