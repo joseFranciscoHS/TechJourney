@@ -762,26 +762,59 @@ FiLM conditioning also transfers to Stanford without architectural changes. The 
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{figures/stanford_fixels_callosal_crossing.png}
-  \caption{Qualitative CSD fixel glyphs on a $10\times10\times10$ white-matter cube through the corpus callosum / crossing fibers of the Stanford HARDI training crop (no fixel ground truth). White matter is defined with DIPY \texttt{median\_otsu} plus DTI FA $>0.3$; CSD peaks are fit only inside that shared noisy-arm mask. Rows are orthogonal faces of the same cube (xy, xz, yz). The first column is noisy DTI FA of the full slice with a red box; remaining columns are noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, and Restormer3D-large. Glyphs outside the FA $>0.3$ mask are omitted. This figure is a qualitative visualization only and does not support claims of improved microstructure.}
-  \label{fig:stanford_fixels_callosal}
+  \includegraphics[width=0.92\linewidth]{figures/stanford_fixel_glyphs.png}
+  \caption{Stanford CSD fixel glyphs for noisy, MP-PCA, Patch2Self, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large, Res-CNN-2D, and Restormer-2D.}
+  \label{fig:stanford_fixels}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{figures/stanford_fixels_corona_radiata_crossing.png}
-  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal} for a $10\times10\times10$ corona radiata / CST cube inside DIPY FA $>0.3$ white matter (noisy DTI FA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
-  \label{fig:stanford_fixels_corona}
+  \includegraphics[width=\linewidth]{figures/stanford_fixels_callosal_crossing_unmasked.png}
+  \caption{Stanford CSD fixel triplanar for a $10\times10\times10$ corpus callosum / crossing cube on the training crop. Glyphs are shown for all voxels inside the DIPY brain mask (including FA $\le 0.3$ tissue). Locator: noisy DTI FA. Columns: noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large. Qualitative only; no fixel ground truth.}
+  \label{fig:stanford_fixels_callosal_unmasked}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=\linewidth]{figures/stanford_fixels_gyral_blade.png}
-  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal} for a $10\times10\times10$ gyral / subcortical WM cube on the training crop inside DIPY FA $>0.3$ white matter (noisy DTI FA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
-  \label{fig:stanford_fixels_gyral}
+  \includegraphics[width=\linewidth]{figures/stanford_fixels_corona_radiata_crossing_unmasked.png}
+  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal_unmasked} for a $10\times10\times10$ corona radiata / CST cube inside the DIPY brain mask (noisy DTI FA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
+  \label{fig:stanford_fixels_corona_unmasked}
 \end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/stanford_fixels_gyral_blade_unmasked.png}
+  \caption{Same triplanar CSD fixel layout as Fig.~\ref{fig:stanford_fixels_callosal_unmasked} for a $10\times10\times10$ gyral / subcortical WM cube inside the DIPY brain mask (noisy DTI FA locator; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). Qualitative only; no fixel ground truth.}
+  \label{fig:stanford_fixels_gyral_unmasked}
+\end{figure}
+
+\todo[author=FHS, color=cyan, inline]{Draft qualitative reading of Figs.~\ref{fig:stanford_fixels_callosal_unmasked}--\ref{fig:stanford_fixels_gyral_unmasked}: these cubes include low-FA tissue omitted by a strict FA $>0.3$ white-matter mask. In crossing regions the Hybrid RGS columns look smoother and more continuous than the noisy input and remain comparable to MP-PCA. Grey-matter / partial-volume voxels can look messy. There is no fixel ground truth, so this is visual comparison only.}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/stanford_dwi_callosal_crossing.png}
+  \caption{Qualitative comparison of one Stanford $b=2000\,\mathrm{s/mm^2}$ DWI volume (index 85) on the same callosal $10\times10\times10$ cube. Locator: full-slice noisy DWI with the red ROI. Zooms: noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large under a shared display range. No clean reference.}
+  \label{fig:stanford_dwi_callosal}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/stanford_dwi_corona_radiata_crossing.png}
+  \caption{Same ROI DWI layout as Fig.~\ref{fig:stanford_dwi_callosal} for the corona radiata / CST cube (one $b=2000$ volume, shared display range; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). No clean reference.}
+  \label{fig:stanford_dwi_corona}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/stanford_dwi_gyral_blade.png}
+  \caption{Same ROI DWI layout as Fig.~\ref{fig:stanford_dwi_callosal} for the gyral / subcortical cube (one $b=2000$ volume, shared display range; noisy, MP-PCA, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, Restormer3D-large). No clean reference.}
+  \label{fig:stanford_dwi_gyral}
+\end{figure}
+
+\todo[author=FHS, color=cyan, inline]{Draft qualitative reading of Figs.~\ref{fig:stanford_dwi_callosal}--\ref{fig:stanford_dwi_gyral}: the red boxes match the fixel cubes. Denoisers reduce grain relative to the noisy DWI while structure in the box stays visible. This is a single-direction $b=2000$ slice, not a mean DWI, and there is no clean reference, so the comparison is visual only.}
 
 Overall, the Stanford experiment supports the feasibility of Hybrid RGS beyond synthetic D-Brain corruption. The method can be trained directly on real scanner data, scales from $G=60$ to $G=150$ without architectural changes, and produces outputs suitable for qualitative FA/MD assessment. The main limitation is the absence of ground truth, which prevents claims of quantitative restoration accuracy. Future work should evaluate the same protocol on repeated acquisitions or test--retest datasets where one scan can serve as an approximate reference.
+\todo[author=FHS, color=cyan, inline]{Also see the qualitative ROI panels: unmasked CSD fixels in Figs.~\ref{fig:stanford_fixels_callosal_unmasked}--\ref{fig:stanford_fixels_gyral_unmasked} and DWI zooms in Figs.~\ref{fig:stanford_dwi_callosal}--\ref{fig:stanford_dwi_gyral}.}
 
 \section{Discussion}
 The experiments support Hybrid RGS primarily as a reduced-angular-context self-supervised framework rather than as evidence for a single dominant architecture. Its central objective is to maintain effective denoising while limiting each sample to one masked target and $K-1$ randomly selected context gradients, rather than requiring all available directions simultaneously. Random subsets outperform sequential windows in ROI PSNR, indicating that changing the limited angular context across iterations provides useful diversity. Moderate input sizes can provide a practical compromise between denoising context, channel count, and computational cost, although the optimal $K$ is backbone dependent. FiLM conditioning is a promising but exploratory extension because deterministic acquisition metadata can be incorporated without weakening the blind-spot construction, but the present results show full-volume PSNR gains alongside ROI degradation. These findings identify the core contribution as coupling limited random angular context with target-channel masking, allowing DW-MRI denoisers to be trained without clean targets and instantiated with different backbones.

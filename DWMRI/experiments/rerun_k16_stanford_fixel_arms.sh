@@ -7,7 +7,7 @@
 #     csd/<arm>/      peaks + per-arm metrics (FA>0.3 WM)
 #     csd_brain/<arm>/ peaks fitted on median_otsu brain mask (optional)
 #     proxy/          cross-arm proxy metrics
-#     figures/        glyph PNGs (WM + optional *_unmasked.png)
+#     figures/        glyph PNGs (WM + optional *_unmasked.png + stanford_dwi_*.png)
 #     registry.jsonl  newly trained Stanford arms
 #
 # Usage (GPU required for hybrid re-inference / training):
@@ -23,6 +23,7 @@
 #   RUN_FIGURE=1        build glyph figure (CPU; frozen 10x10x10 WM cubes)
 #   RUN_CSD_BRAIN=0     fit CSD on median_otsu brain mask into csd_brain/ (CPU)
 #   RUN_FIGURE_UNMASKED=0  companion PNGs including FA<0.3 tissue (CPU)
+#   RUN_FIGURE_DWI=0       ROI DWI zooms (noisy vs denoisers; CPU)
 #
 # Companion unmasked figures (keep WM CSD/PNGs; no train):
 #   RUN_BASELINES=0 RUN_EXISTING=0 RUN_TRAIN_2D=0 RUN_TRAIN_LARGE=0 \
@@ -53,6 +54,7 @@ RUN_CSD="${RUN_CSD:-1}"
 RUN_FIGURE="${RUN_FIGURE:-1}"
 RUN_CSD_BRAIN="${RUN_CSD_BRAIN:-0}"
 RUN_FIGURE_UNMASKED="${RUN_FIGURE_UNMASKED:-0}"
+RUN_FIGURE_DWI="${RUN_FIGURE_DWI:-0}"
 EXISTING_ARMS="${EXISTING_ARMS:-drcnet3d,restormer3d}"
 
 JUNE_RERUN="$PWD/tmp/paper_final_k16_rerun_20260628T042410Z"
@@ -65,7 +67,7 @@ mkdir -p "$RERUN_OUT/runs" "$RERUN_OUT/arrays" "$RERUN_OUT/csd" \
 
 echo "RERUN_OUT=$RERUN_OUT"
 echo "RERUN_REGISTRY=$RERUN_REGISTRY"
-echo "RUN_BASELINES=$RUN_BASELINES RUN_EXISTING=$RUN_EXISTING RUN_TRAIN_2D=$RUN_TRAIN_2D RUN_TRAIN_LARGE=$RUN_TRAIN_LARGE RUN_DTI=$RUN_DTI RUN_CSD=$RUN_CSD RUN_FIGURE=$RUN_FIGURE RUN_CSD_BRAIN=$RUN_CSD_BRAIN RUN_FIGURE_UNMASKED=$RUN_FIGURE_UNMASKED"
+echo "RUN_BASELINES=$RUN_BASELINES RUN_EXISTING=$RUN_EXISTING RUN_TRAIN_2D=$RUN_TRAIN_2D RUN_TRAIN_LARGE=$RUN_TRAIN_LARGE RUN_DTI=$RUN_DTI RUN_CSD=$RUN_CSD RUN_FIGURE=$RUN_FIGURE RUN_CSD_BRAIN=$RUN_CSD_BRAIN RUN_FIGURE_UNMASKED=$RUN_FIGURE_UNMASKED RUN_FIGURE_DWI=$RUN_FIGURE_DWI"
 
 # Shared Stanford K=16 Hybrid RGS protocol (matches June rerun finals).
 STANFORD_SHARED=(
@@ -238,6 +240,18 @@ if [[ "$RUN_FIGURE_UNMASKED" == "1" ]]; then
     --study-root "$RERUN_OUT" \
     --rois "$RERUN_OUT/rois/stanford_fixel_rois.yaml" \
     2>&1 | tee "$RERUN_OUT/runs/plot_fixels_unmasked.log"
+fi
+
+# ---------------------------------------------------------------------------
+# ROI DWI zooms (CPU). One b=2000 volume; does not overwrite fixel PNGs.
+# ---------------------------------------------------------------------------
+if [[ "$RUN_FIGURE_DWI" == "1" ]]; then
+  mkdir -p "$RERUN_OUT/rois" "$RERUN_OUT/figures" "$RERUN_OUT/runs"
+  cp -f src/paper_eval/stanford_fixel_rois.yaml "$RERUN_OUT/rois/stanford_fixel_rois.yaml"
+  python -m paper_eval.plot_stanford_roi_dwi \
+    --study-root "$RERUN_OUT" \
+    --rois "$RERUN_OUT/rois/stanford_fixel_rois.yaml" \
+    2>&1 | tee "$RERUN_OUT/runs/plot_stanford_roi_dwi.log"
 fi
 
 echo "Done. Outputs in: $RERUN_OUT"

@@ -230,17 +230,26 @@ def plot_locator_panel(
     title: Optional[str] = None,
     cmap: str = "gray",
     title_fontsize: float = 9,
+    vmin: Optional[float] = None,
+    vmax: Optional[float] = None,
 ) -> None:
-    """Full-slice FA/GFA with a red bbox; same `.T` / `origin=lower` as glyphs."""
+    """Full-slice FA/GFA with a red bbox; same `.T` / `origin=lower` as glyphs.
+
+    ``vmin``/``vmax`` default to 0 / ``nanmax`` so existing fixel locators
+    are unchanged. DWI companion figures pass a shared percentile clim.
+    """
     h, w = background_2d.shape
-    vmax = max(float(np.nanmax(background_2d)), 1e-6)
+    if vmax is None:
+        vmax = max(float(np.nanmax(background_2d)), 1e-6)
+    if vmin is None:
+        vmin = 0.0
     ax.imshow(
         background_2d.T,
         cmap=cmap,
         origin="lower",
         interpolation="nearest",
-        vmin=0.0,
-        vmax=vmax,
+        vmin=float(vmin),
+        vmax=float(vmax),
     )
     x, y, width, height = locator_rectangle_xywh(roi)
     ax.add_patch(
