@@ -6,3 +6,4 @@
 4. Data Structures
 5. [Langchain Certified Engineer](LangchainCertifiedEngineer/)
 6. [AI Engineering from Scratch](https://aiengineeringfromscratch.com/index.html#contents) (studied from the sibling clone `../ai-engineering-from-scratch`)
+7. [Revolut NLP interview prep](Interviews/revolut-nlp/)
