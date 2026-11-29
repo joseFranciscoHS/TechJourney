@@ -62,7 +62,7 @@ echo "CKPT_RESTORMER=$CKPT_RESTORMER"
 # Shared D-Brain K=16 Hybrid RGS protocol (matches June canonical σ=0.1).
 DBRAIN_SHARED=(
   --dataset dbrain --regime self_supervised --no-wandb
-  --set dbrain.train.seed=91022
+  --set dbrain.train.seed=91021
   --set dbrain.train.reproducible=true
   --set dbrain.data.shell_sampling_mode=rgs
   --set dbrain.data.num_input_volumes=16

@@ -25,9 +25,12 @@ if _REPO_SRC not in sys.path:
 import numpy as np  # noqa: E402
 
 from utils.data import DBrainDataLoader  # noqa: E402
+from utils.repro_seed import set_seed  # noqa: E402
 from utils.utils import load_config  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
+
+PAPER_NOISE_SEED = 91021
 
 
 def main():
@@ -44,11 +47,25 @@ def main():
         default=None,
         help="Optional override for dbrain.data.noise_sigma before export.",
     )
+    p.add_argument(
+        "--seed",
+        type=int,
+        default=PAPER_NOISE_SEED,
+        help="Noise realization seed, set right before load_data (same order as the runners).",
+    )
+    p.add_argument("--nii-path", default=None, help="Override dbrain.data.nii_path.")
+    p.add_argument(
+        "--bvecs-path", default=None, help="Override dbrain.data.bvecs_path."
+    )
     args = p.parse_args()
 
     settings = load_config(args.config).dbrain
     if args.noise_sigma is not None:
         settings.data.noise_sigma = float(args.noise_sigma)
+    if args.nii_path is not None:
+        settings.data.nii_path = args.nii_path
+    if args.bvecs_path is not None:
+        settings.data.bvecs_path = args.bvecs_path
     os.makedirs(args.out_dir, exist_ok=True)
 
     dl = DBrainDataLoader(
@@ -59,6 +76,7 @@ def main():
         noise_type=getattr(settings.data, "noise_type", "rician"),
         n_coils=getattr(settings.data, "noise_n_coils", 1),
     )
+    set_seed(int(args.seed))
     original_data, noisy_data = dl.load_data()
 
     mode = getattr(settings.data, "shell_sampling_mode", "sequential")
@@ -94,6 +112,7 @@ def main():
         "take_volumes": int(take_volumes),
         "shell_sampling_mode": mode,
         "noise_sigma": float(settings.data.noise_sigma),
+        "noise_seed": int(args.seed),
         "bvalue": int(settings.data.bvalue),
         "norm_params_saved": norm_params is not None,
     }

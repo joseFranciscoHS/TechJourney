@@ -1,0 +1,41 @@
+{
+  "fa_mae": 0.037097119907303765,
+  "md_mae": 0.0001097949812527954,
+  "ad_mae": 0.00014314985418641493,
+  "rd_mae": 9.992420666396273e-05,
+  "dti_sanity_denoised": {
+    "fa_nonfinite": 0,
+    "md_nonfinite": 0,
+    "fa_range": [
+      0.0,
+      0.9999992731219172
+    ],
+    "md_range": [
+      4.0525969301486506e-10,
+      0.001636735015324015
+    ]
+  },
+  "dti_sanity_gt": {
+    "fa_nonfinite": 0,
+    "md_nonfinite": 0,
+    "fa_range": [
+      0.0,
+      0.9999999840463062
+    ],
+    "md_range": [
+      4.0525969301486506e-10,
+      0.011584797833987913
+    ]
+  },
+  "dti_gt_tissue_md_median": 0.0008084615879445852,
+  "dti_reference": "clean_gt",
+  "dti_skipped_reason": null,
+  "dti_protocol_version": 2,
+  "dti_roi": "omega_roi_eval",
+  "dti_roi_threshold": 0.02,
+  "dti_roi_voxels": 506452,
+  "dti_roi_pct": 32.19935099283854,
+  "dti_b0_source": "clean_gt",
+  "dti_dwi_source": "native",
+  "dti_md_units": "mm^2/s"
+}

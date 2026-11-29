@@ -39,6 +39,7 @@ P2S_NII = (
     / "backend_dipy_model_ols"
     / "denoised_patch2self.nii.gz"
 )
+# TODO: tech debt — denoised.npy is post-protocol (per-volume rescaled); stage denoised_native.npy before using this arm for DTI or the DL->MP-PCA cascade
 MPPCA_NPY = (
     ROOT / "tmp" / "paper_final_k16_out" / "baselines" / "mppca" / "dbrain" / "denoised.npy"
 )

@@ -20,9 +20,9 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-11-29 (gtab D-Brain corregida; Tier 0b sigue abierto) |
+| Última actualización | 2026-11-29 (recálculo DTI por fila: inventario de 35 filas + herramienta; 6 filas de baselines listas, 29 requieren GPU) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | **Corregir la medición (Tier 0b) antes de cualquier otro experimento**; después, cerrar el paper publicable (destino Tier 2) |
+| Meta inmediata | Siguientes ítems locales de Tier 0b (fila *noisy input*, solo-clip vs rescale, layout MD-S2S, evaluación secuencial, checkpoints/semilla de inferencia, Plain-CNN-2D). Después, una sola tanda en Lightning que re-infiera las 29 filas pendientes de `experiments/dbrain_dti_rows.yaml` |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | Generadas (arquitecturas Paper Banana, paneles cualitativos D-Brain, fixels Stanford) |
@@ -34,7 +34,7 @@ Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este do
 
 - **La Evaluación 2 (2026-11-29) cambió las prioridades.** La revisión de código encontró bugs de medición que invalidan todas las columnas FA/MD de D-Brain, la fila de MD-S2S, las filas "supervised" y la brecha secuencial vs RGS. **No correr Tier 1 ni MD-S2S en Lightning hasta cerrar Tier 0b**: los jobs heredarían los mismos bugs.
 - **Próxima acción sugerida (en orden):**
-  1. **Local, sin GPU (Tier 0b, parte A):** gtab ExploreDTI ya corregida (`src/utils/gradients.py`). Siguiente: ROI del DTI y unificar el stack DTI de todos los brazos; recalcular FA/MD/AD/RD desde los arrays exportados; añadir la fila *noisy input*; decidir solo-clip vs rescale declarado. Parche de layout de MD-S2S (`src/mds2s/run.py`). Arreglar la evaluación secuencial y las rutas/checkpoints de los jobs de inferencia.
+  1. **Local, sin GPU (Tier 0b, parte A):** gtab ExploreDTI corregida (`src/utils/gradients.py`). Stack DTI único y ROI = `Ω_ROI^eval` ya en los 7 brazos (`evaluate_dti_canonical`). Recálculo por fila listo para baselines (`python -m paper_eval.dbrain_dti_rows`, salida en `tmp/dti_v2/`). Siguiente: añadir la fila *noisy input*; decidir solo-clip vs rescale declarado. Parche de layout de MD-S2S (`src/mds2s/run.py`). Arreglar la evaluación secuencial y las rutas/checkpoints de los jobs de inferencia.
   2. **Commit + push `main`**, luego en **Lightning (Tier 0b, parte B):** re-inferir MD-S2S (receta en [`2026-11-29_review_code_mds2s.md`](../src/discussion/threads/2026-11-29_review_code_mds2s.md) §7), re-inferir Res-CNN-2D y Restormer-2D con `N_p=12`, re-correr (o quitar) las filas "supervised" con objetivos limpios, y exportar los arrays canónicos K16 y de Patch2Self.
   3. **Manuscrito:** reescribir protocolo de evaluación y narrativa con los números corregidos (ver Evaluación 2 → impacto en el paper).
   4. Después: Tier 1 corregido y la propuesta S²-Hybrid (Tier 2).
@@ -52,6 +52,7 @@ Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este do
 
 - **Regla always-applied** `.cursor/rules/tesis-cierre-continuity.mdc`: obliga a leer esta bitácora al iniciar y a actualizarla al terminar; documenta el flujo GPU. (Creada.)
 - **Skill** `dwmri-tesis-progreso`: `resume` (retomar: lee bitácora + referencias) y `checkpoint` (registrar avance). Para traspaso completo a otro agente, `dwmri-handoff`.
+- **Skill** `dwmri-plan-con-tests` y regla always-applied [`.cursor/rules/planes-con-tests.mdc`](../.cursor/rules/planes-con-tests.mdc): todo plan de implementación trae pasos, unit tests y código crítico.
 
 ## Hoja de ruta (estado)
 
@@ -72,9 +73,13 @@ Referencia detallada: plan `tesis_dwmri_evaluacion` (ver "Registro de planes").
 
 Parte A, local sin GPU:
 - [x] Decodificar la b-matrix ExploreDTI `[bxx, 2bxy, 2bxz, byy, 2byz, bzz]` en [`src/utils/gradients.py`](../src/utils/gradients.py) y `DBrainDataLoader.load_gradient_table`. Condición del diseño direccional en el archivo real: **1.58** (antes 1.1e8). Slab central de la GT b2500: mediana de FA **0.368**, mediana de MD **6.68e-4 mm²/s**; la compuerta de sanidad pasa. Tests: `tests/test_dbrain_gradient_table.py`, `tests/test_rewrite_dbrain_bvecs.py`. Sidecars locales reescritos en `tmp/paper_final_k16_dbrain_exports/arrays/*/bvecs` (respaldo `bvecs.corrupt_bmatrix_cols345`).
-- **Sigue inválido hasta el recálculo:** FA/MD/AD/RD ya guardados en registries y `metrics.json` (hallazgos 2 y 4: ROI del DTI y la ruta de MP-PCA). Las filas FiLM de D-Brain hay que re-entrenarlas en Lightning porque `q_t` usaba estas direcciones.
-- [ ] ROI del DTI = `Ω_ROI^eval` (hoy cubre ~92% del volumen) y un único stack DTI para todos los brazos (b0 limpios, salida nativa, gtab completa). Unificar MP-PCA (`mppca_run.py`) y Patch2Self.
-- [ ] Recalcular FA/MD/AD/RD de **todas** las filas D-Brain desde los arrays exportados (main, sampling, K-sweep, 2D vs 3D, σ-sweep, FiLM) y reportar MD en mm²/s; quitar la nota "a.u.".
+- **Sigue inválido hasta el recálculo:** FA/MD/AD/RD ya guardados en registries y `metrics.json` de las filas neuronales. Los colectores (`collect_paper_artifacts.py`, `summarize_registry.py`) ahora dejan en blanco todo DTI sin `dti_protocol_version == 2`. Las filas FiLM de D-Brain hay que re-entrenarlas en Lightning porque `q_t` usaba las direcciones corruptas.
+- [x] ROI del DTI = `Ω_ROI^eval` y un único stack DTI para todos los brazos (b0 GT limpios, salida nativa, gtab completa). API `evaluate_dti_canonical` en DRCNet/Restormer 3D y 2D, P2S, MD-S2S y MP-PCA. Test real del input ruidoso (σ=0.1): ROI 506452 vóxeles, FA-MAE 0.0464, MD-MAE 5.94e-5 mm²/s. Tests: `tests/test_dti_canonical_protocol.py`.
+- [~] Recalcular FA/MD/AD/RD de **todas** las filas D-Brain y reportar MD en mm²/s; quitar la nota "a.u.". **Parte local hecha:** inventario [`dbrain_dti_rows.yaml`](dbrain_dti_rows.yaml) (35 filas con tabla, estado y job) y herramienta `src/paper_eval/dbrain_dti_rows.py`. Cada fila es un array físico que se recalcula, con chequeo empírico de la realización de ruido (`paper_eval/noise_provenance.py`), o un `dti_metrics.json` v2. Salida: [`tmp/dti_v2/dbrain_dti_rows.csv`](../tmp/dti_v2/dbrain_dti_rows.csv). Plan: `tier0b_recalculo_dti_filas`.
+  - **Listas (v2, ROI 506452, DIPY 1.12.1; MD/AD/RD en mm²/s):** noisy σ=0.10: FA 0.0464, MD 5.95e-5. MP-PCA re-corrido en CPU con salida nativa, σ 0.05/0.10/0.15/0.20: FA 0.0151/0.0253/0.0371/0.0532, MD 3.78e-5/7.32e-5/1.10e-4/1.49e-4. P2S σ=0.10: FA 0.0615, MD 7.59e-5. Las métricas de imagen de MP-PCA (PSNR-ROI 33.33/28.44/25.54/23.55) y P2S (21.31) reproducen el paper, así que es la misma realización de ruido.
+  - **Observación:** MP-PCA y P2S empeoran el MD frente al input ruidoso, y P2S también el FA. El array viejo de MP-PCA (con rescale) daba MD 5.71e-5, mejor que el nativo: el MD es sensible a la escala de intensidad (relevante para la decisión solo-clip vs rescale).
+  - **No hay arrays válidos de filas neuronales.** Los exports locales de DRCNet3D/Restormer3D se infirieron sobre el ruido de la semilla **91022** (`export_dbrain_qualitative_volumes.sh` fijaba `train.seed=91022`; corregido a 91021). La correlación del residuo con el ruido 91021 es 0.13/0.11, frente a 0.25/0.35 con 91022. Las 29 filas restantes quedan `pending_lightning`/`pending_retrain` en el inventario.
+  - **Pendiente:** editar las tablas del `.tex` (unidad y nota "a.u.") cuando todas las filas tengan números; las figuras cualitativas de D-Brain usan esos exports con otra realización.
 - [ ] Añadir la fila *noisy input* a las tablas (σ=0.1: PSNR 17.83, SSIM 0.3125, PSNR-ROI 20.01, SSIM-ROI 0.380; FA-MAE con gtab correcta 0.0464).
 - [ ] Decidir el post-proceso de evaluación: solo-clip (lo que dice el paper) o rescale min–max por volumen declarado (hoy no declarado; aporta +4.06 dB de PSNR full y +0.75 dB de PSNR-ROI a DRCNet).
 - [ ] Parchear el layout de evaluación de MD-S2S (`src/mds2s/run.py`) y guardar el volumen nativo.
@@ -86,7 +91,7 @@ Parte B, Lightning (después de commit + push):
 - [ ] Re-inferir MD-S2S para σ ∈ {0.05, 0.10, 0.15, 0.20} con `--skip-train` (receta §7 del reporte MD-S2S).
 - [ ] Re-inferir Res-CNN-2D y Restormer-2D con `N_p=12` (hoy `N_p=5`; tiempos y speedup 4.7× están inflados).
 - [ ] Filas "supervised": re-entrenar con objetivos limpios o quitarlas (hoy entrenan contra el target ruidoso).
-- [ ] Exportar arrays de las corridas canónicas K16 y de Patch2Self para recalcular DTI.
+- [ ] **Decisión (2026-11-29): opción robusta.** Re-inferir **todas** las filas y conservar FA/MD en todas las tablas: unas 31 GPU-h de inferencia más 4 re-entrenamientos (supervised y FiLM). Se lanza después de cerrar los ítems locales de Tier 0b. Re-inferir las filas `pending_lightning` de [`dbrain_dti_rows.yaml`](dbrain_dti_rows.yaml) con `save_denoised_npy=true` y `dbrain.train.seed=91021`, una sola vez. Pasar cada fila a `ready` con `source.kind: array` y correr `python -m paper_eval.dbrain_dti_rows`. Las filas supervised y FiLM (`pending_retrain`) se re-entrenan antes. P2S ya está listo (CPU local).
 
 ### Tier 1 — Recomendado antes de defender (costo medio; requiere Tier 0b)
 - [ ] Sensibilidad a `mask_p` (justificar `p=0.3`) — checklist §2.5. ⚠ Los jobs actuales colisionan de ruta y no re-entrenan (reusan el modelo `p=0.3`); necesitan una ruta de checkpoint por `mask_p`.
@@ -98,7 +103,7 @@ Parte B, Lightning (después de commit + push):
 ### Tier 2 — Para publicar en journal fuerte (costo alto, GPU)
 - [ ] Evaluación multi-sujeto (bloqueador #1 para MedIA).
 - [ ] Baseline neuronal reciente (DDM2 / Patch2Self2 / denoiser por difusión). Citar prior art hoy ausente (DDM2, SSDLFT, Patch2Self2).
-- [ ] FA: re-medir primero (Tier 0b); con la gtab correcta DRCNet ya mejora sobre el input (0.0348 vs 0.0464) y MP-PCA queda en 0.0252. Después, pérdida Rician/SPD-aware o contexto con geometría.
+- [ ] FA: re-medir primero (Tier 0b). Con la gtab correcta, MP-PCA nativo queda en 0.0253 frente a 0.0464 del input. El 0.0348 de DRCNet salió de un export con otra realización de ruido: hay que re-inferir. Después, pérdida Rician/SPD-aware o contexto con geometría.
 - [ ] Evaluación real cuantitativa (test-retest / adquisiciones repetidas).
 - [ ] Estadística formal (tests, intervalos de confianza).
 - [ ] **Línea de investigación nueva: S²-Hybrid** (ver Evaluación 2 → propuesta). MVP de 2 semanas con la variante SH-LOO como fallback.
@@ -183,6 +188,7 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | --- | --- | --- | --- |
 | 2026-11-26 | `tesis_dwmri_evaluacion` (`.cursor/plans/tesis_dwmri_evaluacion_92bdfcbd.plan.md`) | Evaluación inicial + hoja de ruta por tiers | Evaluación entregada; Tier 0 ejecutado (MP-PCA reabierto en Evaluación 2) |
 | 2026-11-29 | `revision_paralela_y_propuesta` (`.cursor/plans/revision_paralela_y_propuesta_80cbd4ea.plan.md`) | 7 subagentes: tesis, código por modelo, propuesta geométrica | Completado; generó Tier 0b |
+| 2026-11-29 | `tier0b_recalculo_dti_filas` (`.cursor/plans/tier0b_recalculo_dti_filas_a7c41e2b.plan.md`) | Inventario de filas DTI, herramienta de recálculo, guardas, re-runs CPU de MP-PCA/P2S | Parte local completada; 29 filas esperan GPU |
 
 ## Changelog
 
@@ -195,3 +201,5 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-11-29 | Commit+push de Tier 0 a `main` (manuscrito limpio, bitácora, regla de continuidad, skill). Siguiente: re-run MD-S2S en Lightning AI. |
 | 2026-11-29 | **Evaluación 2** (7 subagentes en paralelo; 7 reportes en `src/discussion/threads/2026-11-29_*`). Bugs críticos de medición: gtab de D-Brain corrupta (FA/MD inválidos en todo el paper), ROI DTI incorrecto, layout de MD-S2S, ruta DTI de MP-PCA, "supervised" con target ruidoso, evaluación secuencial contaminada, rescale no declarado, 2D con `N_p=5`. Reabierto MP-PCA; corregido el diagnóstico de MD-S2S; nuevo **Tier 0b** (bloqueante). Propuesta S²-Hybrid registrada en Tier 2. |
 | 2026-11-29 | **gtab D-Brain corregida.** Decodificador ExploreDTI + tests + compuerta de MD físico. GT real: cond 1.58, FA mediana 0.368, MD mediana 6.68e-4 mm²/s. Métricas DTI ya publicadas siguen inválidas hasta el recálculo; FiLM de D-Brain hay que re-entrenarlo. |
+| 2026-11-29 | **Stack DTI único y ROI = Ω_ROI^eval.** `evaluate_dti_canonical` en los 7 brazos (b0 GT limpios, DWI nativos, gtab completa). Input ruidoso real: ROI 506452, FA-MAE 0.0464, MD-MAE 5.94e-5 mm²/s. Las métricas ya guardadas siguen inválidas hasta el recálculo. MP-PCA hay que re-correrlo en CPU: el `denoised.npy` viejo es post-protocolo; ahora también se guarda `denoised_native.npy` y el manifest pasa `--gt-full`. Skill `dwmri-plan-con-tests` + regla `planes-con-tests.mdc`. |
+| 2026-11-29 | **Recálculo DTI por fila (parte local).** Inventario `experiments/dbrain_dti_rows.yaml` (35 filas) + `paper_eval/dbrain_dti_rows.py` + chequeo empírico de realización de ruido. Colectores descartan DTI sin protocolo v2. Export de pares con `--seed 91021` explícito; el script de export cualitativo usaba 91022 (corregido a 91021), así que los exports híbridos locales no sirven para las tablas. MP-PCA (4 σ) y P2S re-corridos en CPU: 6 filas listas en `tmp/dti_v2/`. 29 filas neuronales esperan re-inferencia en Lightning. Tests: `test_dbrain_dti_rows.py`, `test_noise_provenance.py` (112 passed + 2 opt-in reales). |

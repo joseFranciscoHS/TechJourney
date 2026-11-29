@@ -39,6 +39,17 @@ def _with_contract(metrics: Dict[str, Any]) -> Dict[str, Any]:
 PHYSICAL_MD_RANGE_MM2_S = (1e-4, 5e-3)
 DTI_PROTOCOL_VERSION = 2
 B0_THRESHOLD = 50.0
+DTI_FIELDS = ("fa_mae", "md_mae", "ad_mae", "rd_mae")
+
+
+def canonical_dti_fields(dti: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """FA/MD/AD/RD only when produced by the current canonical protocol, else None."""
+    dti = dti or {}
+    version = dti.get("dti_protocol_version")
+    valid = version == DTI_PROTOCOL_VERSION
+    out = {k: (dti.get(k) if valid else None) for k in DTI_FIELDS}
+    out["dti_protocol_version"] = version
+    return out
 
 
 def _gt_tissue_md_median(

@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List
 
+from paper_eval.dti_metrics import canonical_dti_fields
+
 
 def _read_jsonl(path: Path) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
@@ -19,6 +21,7 @@ def _read_jsonl(path: Path) -> List[Dict[str, Any]]:
 def _flatten(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for r in records:
+        dti = canonical_dti_fields(r.get("dti_metrics"))
         out.append(
             {
                 "dataset": r.get("dataset"),
@@ -38,8 +41,9 @@ def _flatten(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 ),
                 "psnr": (r.get("quality_metrics_full") or {}).get("psnr"),
                 "psnr_roi": (r.get("quality_metrics_roi") or {}).get("psnr"),
-                "fa_mae": (r.get("dti_metrics") or {}).get("fa_mae"),
-                "md_mae": (r.get("dti_metrics") or {}).get("md_mae"),
+                "fa_mae": dti["fa_mae"],
+                "md_mae": dti["md_mae"],
+                "dti_protocol_version": dti["dti_protocol_version"],
             }
         )
     return out

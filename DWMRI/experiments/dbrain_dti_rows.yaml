@@ -1,0 +1,297 @@
+# D-Brain rows with FA/MD/AD/RD in the manuscript tables (Tier 0b).
+# Consumed by `python -m paper_eval.dbrain_dti_rows`; paths are relative to DWMRI/.
+#
+# status:
+#   ready              source exists and was produced with the canonical DTI protocol v2
+#   pending_cpu        re-run locally on CPU with the current code
+#   pending_lightning  re-infer on GPU (save_denoised_npy=true, dbrain.train.seed=91021)
+#   pending_retrain    re-train on GPU before inference
+# source.kind:
+#   array        physical [b0s, DWIs] export (denoised_<arm>.npy); recomputed here
+#   run_metrics  dti_metrics.json written by a run with dti_protocol_version 2
+
+reference:
+  nii: dbrain/D_BRAIN_b2500_6_60_14_HCP_nless.nii
+  bmatrix: dbrain/D_BRAIN_b2500_6_60_HCP_b_matrix.txt
+  bvalue: 2500
+  crop: [128, 128, 96]
+  nb0: 6
+  n_dwi: 60
+  roi_threshold: 0.02
+  roi_voxels: 506452
+  noise_type: rician
+  noise_seed: 91021
+  noise_alt_seed: 91022
+  noise_check_z: [40, 56]
+
+rows:
+  # --- tab:main_comparison (sigma = 0.10, K = 16) ---
+  - id: noisy_s010
+    label: Noisy input
+    tables: [main_comparison]
+    sigma: 0.10
+    status: ready
+    job: export_dbrain_npy_final
+    source:
+      kind: array
+      path: tmp/paper_final_k16_dbrain_exports/arrays/noisy/denoised_noisy.npy
+  - id: mppca_s010
+    label: MP-PCA
+    tables: [main_comparison, sigma_sweep]
+    sigma: 0.10
+    status: ready
+    job: mppca_dbrain_sigma_100_final
+    source:
+      kind: run_metrics
+      path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_100/dti_metrics.json
+  - id: p2s_s010
+    label: Patch2Self (DIPY OLS)
+    tables: [main_comparison]
+    sigma: 0.10
+    status: ready
+    job: p2s_dbrain_dipy_final
+    source:
+      kind: run_metrics
+      path: src/p2s/metrics/dbrain/bvalue_2500/noise_sigma_0.1/backend_dipy_model_ols/dti_metrics.json
+  - id: mds2s_s010
+    label: MD-S2S (Conv2D)
+    tables: [main_comparison]
+    sigma: 0.10
+    status: pending_lightning
+    job: mds2s_dbrain_final
+    blocked_by: [mds2s eval layout patch]
+  - id: drcnet_rgs_k16_s010
+    label: DRCNet-Hybrid-RGS
+    tables: [main_comparison, objective_controlled_ablation, sampling_ablations, 3d_vs_2d, sigma_sweep, film_ablation]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_rgs_final
+    blocked_by: [seeded RGS inference, checkpoint fallback]
+    note: local drcnet3d export denoised the seed-91022 noise realization
+  - id: restormer_rgs_k16_s010
+    label: Restormer-Hybrid-RGS
+    tables: [main_comparison, sampling_ablations, 3d_vs_2d, sigma_sweep, film_ablation]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_rgs_final
+    blocked_by: [seeded RGS inference, checkpoint fallback]
+    note: local restormer3d export denoised the seed-91022 noise realization
+  - id: drcnet_supervised_s010
+    label: DRCNet supervised
+    tables: [main_comparison]
+    sigma: 0.10
+    status: pending_retrain
+    job: drcnet_dbrain_supervised_upperbound_final
+    blocked_by: [clean supervised targets]
+  - id: restormer_supervised_s010
+    label: Restormer supervised
+    tables: [main_comparison]
+    sigma: 0.10
+    status: pending_retrain
+    job: restormer_dbrain_supervised_upperbound_final
+    blocked_by: [clean supervised targets]
+
+  # --- tab:objective_controlled_ablation (DRCNet, K = 16) ---
+  - id: drcnet_angular_only_k16
+    label: DRCNet Angular-Only
+    tables: [objective_controlled_ablation]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_angular_only_k16_ablation
+    blocked_by: [seeded RGS inference]
+  - id: drcnet_spatial_only
+    label: DRCNet Spatial-Only
+    tables: [objective_controlled_ablation]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_spatial_only_ablation
+    blocked_by: [seeded RGS inference]
+  - id: drcnet_seq_k16
+    label: DRCNet Sequential Hybrid
+    tables: [objective_controlled_ablation, sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_seq_k16_ablation
+    blocked_by: [sequential reconstruction fix]
+
+  # --- tab:sampling_ablations (sequential block + K sweep) ---
+  - id: restormer_seq_k16
+    label: Restormer Sequential K=16
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_seq_k16_ablation
+    blocked_by: [sequential reconstruction fix]
+  - id: drcnet_rgs_k5
+    label: DRCNet RGS K=5
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_k5_ablation
+    blocked_by: [seeded RGS inference]
+  - id: drcnet_rgs_k10
+    label: DRCNet RGS K=10
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_k10_ablation
+    blocked_by: [seeded RGS inference]
+  - id: drcnet_rgs_k24
+    label: DRCNet RGS K=24
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_k24_ablation
+    blocked_by: [seeded RGS inference]
+  - id: drcnet_rgs_k30
+    label: DRCNet RGS K=30
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_k30_ablation
+    blocked_by: [seeded RGS inference]
+  - id: restormer_rgs_k5
+    label: Restormer RGS K=5
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_k5_ablation
+    blocked_by: [seeded RGS inference]
+  - id: restormer_rgs_k10
+    label: Restormer RGS K=10
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_k10_ablation
+    blocked_by: [seeded RGS inference]
+  - id: restormer_rgs_k24
+    label: Restormer RGS K=24
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_k24_ablation
+    blocked_by: [seeded RGS inference]
+  - id: restormer_rgs_k30
+    label: Restormer RGS K=30
+    tables: [sampling_ablations]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_k30_ablation
+    blocked_by: [seeded RGS inference]
+
+  # --- tab:3d_vs_2d (K = 16) ---
+  - id: plain_cnn_2d_k16
+    label: Plain-CNN-2D
+    tables: [3d_vs_2d]
+    sigma: 0.10
+    status: pending_lightning
+    job: drcnet_dbrain_2d_rgs_k16_ablation
+    blocked_by: [Plain-CNN-2D TypeError with orientation_info]
+  - id: res_cnn_2d_k16
+    label: Res-CNN-2D
+    tables: [3d_vs_2d]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_2d_rgs_k16_ablation
+    blocked_by: [n_preds=12]
+  - id: restormer_2d_k16
+    label: Restormer-2D
+    tables: [3d_vs_2d]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_restormer2d_rgs_k16_ablation
+    blocked_by: [n_preds=12]
+  - id: restormer3d_large_k16
+    label: Restormer3D (large)
+    tables: [3d_vs_2d]
+    sigma: 0.10
+    status: pending_lightning
+    job: restormer_dbrain_3d_large2M_k16
+    note: experiments/rerun_k16_restormer3d_large.sh
+
+  # --- tab:sigma_sweep (FA for MP-PCA, DRCNet, Restormer) ---
+  - id: mppca_s005
+    label: MP-PCA sigma=0.05
+    tables: [sigma_sweep]
+    sigma: 0.05
+    status: ready
+    job: mppca_dbrain_sigma_050_final
+    source:
+      kind: run_metrics
+      path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_050/dti_metrics.json
+  - id: mppca_s015
+    label: MP-PCA sigma=0.15
+    tables: [sigma_sweep]
+    sigma: 0.15
+    status: ready
+    job: mppca_dbrain_sigma_150_final
+    source:
+      kind: run_metrics
+      path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_150/dti_metrics.json
+  - id: mppca_s020
+    label: MP-PCA sigma=0.20
+    tables: [sigma_sweep]
+    sigma: 0.20
+    status: ready
+    job: mppca_dbrain_sigma_200_final
+    source:
+      kind: run_metrics
+      path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_200/dti_metrics.json
+  - id: drcnet_rgs_k16_s005
+    label: DRCNet-Hybrid-RGS sigma=0.05
+    tables: [sigma_sweep]
+    sigma: 0.05
+    status: pending_lightning
+    job: drcnet_dbrain_sigma_050_ablation
+    blocked_by: [seeded RGS inference]
+  - id: drcnet_rgs_k16_s015
+    label: DRCNet-Hybrid-RGS sigma=0.15
+    tables: [sigma_sweep]
+    sigma: 0.15
+    status: pending_lightning
+    job: drcnet_dbrain_sigma_150_ablation
+    blocked_by: [seeded RGS inference]
+  - id: drcnet_rgs_k16_s020
+    label: DRCNet-Hybrid-RGS sigma=0.20
+    tables: [sigma_sweep]
+    sigma: 0.20
+    status: pending_lightning
+    job: drcnet_dbrain_sigma_200_ablation
+    blocked_by: [seeded RGS inference]
+  - id: restormer_rgs_k16_s005
+    label: Restormer-Hybrid-RGS sigma=0.05
+    tables: [sigma_sweep]
+    sigma: 0.05
+    status: pending_lightning
+    job: restormer_dbrain_sigma_050_ablation
+    blocked_by: [seeded RGS inference]
+  - id: restormer_rgs_k16_s015
+    label: Restormer-Hybrid-RGS sigma=0.15
+    tables: [sigma_sweep]
+    sigma: 0.15
+    status: pending_lightning
+    job: restormer_dbrain_sigma_150_ablation
+    blocked_by: [seeded RGS inference]
+  - id: restormer_rgs_k16_s020
+    label: Restormer-Hybrid-RGS sigma=0.20
+    tables: [sigma_sweep]
+    sigma: 0.20
+    status: pending_lightning
+    job: restormer_dbrain_sigma_200_ablation
+    blocked_by: [seeded RGS inference]
+
+  # --- tab:film_ablation (FiLM q_t was built from the corrupted gradient table) ---
+  - id: drcnet_film_k16
+    label: DRCNet FiLM
+    tables: [film_ablation]
+    sigma: 0.10
+    status: pending_retrain
+    job: drcnet_dbrain_rgs_film_conditioning
+    blocked_by: [FiLM q_t from corrected gradient table]
+  - id: restormer_film_k16
+    label: Restormer FiLM
+    tables: [film_ablation]
+    sigma: 0.10
+    status: pending_retrain
+    job: restormer_dbrain_rgs_film_conditioning
+    blocked_by: [FiLM q_t from corrected gradient table]

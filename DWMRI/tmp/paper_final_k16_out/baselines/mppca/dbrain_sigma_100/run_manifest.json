@@ -1,0 +1,24 @@
+{
+  "seed": null,
+  "reproducible": null,
+  "runtime_device": "cpu",
+  "hardware": {
+    "host": "192.168.1.68",
+    "gpu_name": null,
+    "gpu_count": 0,
+    "cuda_version": null
+  },
+  "config": {
+    "dataset": "dbrain",
+    "architecture": "mppca",
+    "backend": "dipy_localpca",
+    "patch_radius": 2
+  },
+  "metrics_policy": {
+    "reference_name": "clean_gt",
+    "rescale_to_01": true,
+    "rescale_mode": "per_volume",
+    "clip_to_range": true,
+    "metrics_roi_threshold": 0.02
+  }
+}

@@ -4,8 +4,15 @@ import argparse
 import csv
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Any
+
+_REPO_SRC = Path(__file__).resolve().parents[1] / "src"
+if str(_REPO_SRC) not in sys.path:
+    sys.path.insert(0, str(_REPO_SRC))
+
+from paper_eval.dti_metrics import canonical_dti_fields  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +83,9 @@ def _metric_rows(output_root: Path) -> list[dict[str, Any]]:
         rel = _safe_rel(metrics_path, output_root)
         metrics = _read_json(metrics_path) or {}
         roi = _read_json(metrics_path.with_name("metrics_roi.json")) or {}
-        dti = _read_json(metrics_path.with_name("dti_metrics.json")) or {}
+        dti = canonical_dti_fields(
+            _read_json(metrics_path.with_name("dti_metrics.json"))
+        )
         run_manifest = _read_json(metrics_path.with_name("run_manifest.json")) or {}
         config = (
             run_manifest.get("config", {}) if isinstance(run_manifest, dict) else {}
@@ -101,6 +110,7 @@ def _metric_rows(output_root: Path) -> list[dict[str, Any]]:
                 "md_mae": dti.get("md_mae"),
                 "ad_mae": dti.get("ad_mae"),
                 "rd_mae": dti.get("rd_mae"),
+                "dti_protocol_version": dti.get("dti_protocol_version"),
             }
         )
     return rows

@@ -1,0 +1,36 @@
+id,label,tables,sigma,status,job,source_kind,source_path,fa_mae,md_mae_mm2_s,ad_mae_mm2_s,rd_mae_mm2_s,dti_roi_voxels,dti_protocol_version,noise_corr_expected,noise_corr_alt,dipy_version
+noisy_s010,Noisy input,main_comparison,0.1,ready,export_dbrain_npy_final,array,tmp/paper_final_k16_dbrain_exports/arrays/noisy/denoised_noisy.npy,0.04635154776954106,5.945177117176719e-05,8.78608351660374e-05,6.862429439860188e-05,506452,2,0.9999999999999922,0.05408576146017227,1.12.1
+mppca_s010,MP-PCA,main_comparison;sigma_sweep,0.1,ready,mppca_dbrain_sigma_100_final,run_metrics,tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_100/dti_metrics.json,0.025327424055191918,7.31663123903316e-05,9.514579120781302e-05,6.893899221323525e-05,506452,2,,,1.12.1
+p2s_s010,Patch2Self (DIPY OLS),main_comparison,0.1,ready,p2s_dbrain_dipy_final,run_metrics,src/p2s/metrics/dbrain/bvalue_2500/noise_sigma_0.1/backend_dipy_model_ols/dti_metrics.json,0.06148250862325658,7.590303757660943e-05,0.00011659522156056608,8.21943080718712e-05,506452,2,,,1.12.1
+mds2s_s010,MD-S2S (Conv2D),main_comparison,0.1,pending_lightning,mds2s_dbrain_final,,,,,,,,,,,1.12.1
+drcnet_rgs_k16_s010,DRCNet-Hybrid-RGS,main_comparison;objective_controlled_ablation;sampling_ablations;3d_vs_2d;sigma_sweep;film_ablation,0.1,pending_lightning,drcnet_dbrain_rgs_final,,,,,,,,,,,1.12.1
+restormer_rgs_k16_s010,Restormer-Hybrid-RGS,main_comparison;sampling_ablations;3d_vs_2d;sigma_sweep;film_ablation,0.1,pending_lightning,restormer_dbrain_rgs_final,,,,,,,,,,,1.12.1
+drcnet_supervised_s010,DRCNet supervised,main_comparison,0.1,pending_retrain,drcnet_dbrain_supervised_upperbound_final,,,,,,,,,,,1.12.1
+restormer_supervised_s010,Restormer supervised,main_comparison,0.1,pending_retrain,restormer_dbrain_supervised_upperbound_final,,,,,,,,,,,1.12.1
+drcnet_angular_only_k16,DRCNet Angular-Only,objective_controlled_ablation,0.1,pending_lightning,drcnet_dbrain_angular_only_k16_ablation,,,,,,,,,,,1.12.1
+drcnet_spatial_only,DRCNet Spatial-Only,objective_controlled_ablation,0.1,pending_lightning,drcnet_dbrain_spatial_only_ablation,,,,,,,,,,,1.12.1
+drcnet_seq_k16,DRCNet Sequential Hybrid,objective_controlled_ablation;sampling_ablations,0.1,pending_lightning,drcnet_dbrain_seq_k16_ablation,,,,,,,,,,,1.12.1
+restormer_seq_k16,Restormer Sequential K=16,sampling_ablations,0.1,pending_lightning,restormer_dbrain_seq_k16_ablation,,,,,,,,,,,1.12.1
+drcnet_rgs_k5,DRCNet RGS K=5,sampling_ablations,0.1,pending_lightning,drcnet_dbrain_k5_ablation,,,,,,,,,,,1.12.1
+drcnet_rgs_k10,DRCNet RGS K=10,sampling_ablations,0.1,pending_lightning,drcnet_dbrain_k10_ablation,,,,,,,,,,,1.12.1
+drcnet_rgs_k24,DRCNet RGS K=24,sampling_ablations,0.1,pending_lightning,drcnet_dbrain_k24_ablation,,,,,,,,,,,1.12.1
+drcnet_rgs_k30,DRCNet RGS K=30,sampling_ablations,0.1,pending_lightning,drcnet_dbrain_k30_ablation,,,,,,,,,,,1.12.1
+restormer_rgs_k5,Restormer RGS K=5,sampling_ablations,0.1,pending_lightning,restormer_dbrain_k5_ablation,,,,,,,,,,,1.12.1
+restormer_rgs_k10,Restormer RGS K=10,sampling_ablations,0.1,pending_lightning,restormer_dbrain_k10_ablation,,,,,,,,,,,1.12.1
+restormer_rgs_k24,Restormer RGS K=24,sampling_ablations,0.1,pending_lightning,restormer_dbrain_k24_ablation,,,,,,,,,,,1.12.1
+restormer_rgs_k30,Restormer RGS K=30,sampling_ablations,0.1,pending_lightning,restormer_dbrain_k30_ablation,,,,,,,,,,,1.12.1
+plain_cnn_2d_k16,Plain-CNN-2D,3d_vs_2d,0.1,pending_lightning,drcnet_dbrain_2d_rgs_k16_ablation,,,,,,,,,,,1.12.1
+res_cnn_2d_k16,Res-CNN-2D,3d_vs_2d,0.1,pending_lightning,restormer_dbrain_2d_rgs_k16_ablation,,,,,,,,,,,1.12.1
+restormer_2d_k16,Restormer-2D,3d_vs_2d,0.1,pending_lightning,restormer_dbrain_restormer2d_rgs_k16_ablation,,,,,,,,,,,1.12.1
+restormer3d_large_k16,Restormer3D (large),3d_vs_2d,0.1,pending_lightning,restormer_dbrain_3d_large2M_k16,,,,,,,,,,,1.12.1
+mppca_s005,MP-PCA sigma=0.05,sigma_sweep,0.05,ready,mppca_dbrain_sigma_050_final,run_metrics,tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_050/dti_metrics.json,0.015066793904777491,3.784154758819086e-05,5.319418239629755e-05,3.507099652795603e-05,506452,2,,,1.12.1
+mppca_s015,MP-PCA sigma=0.15,sigma_sweep,0.15,ready,mppca_dbrain_sigma_150_final,run_metrics,tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_150/dti_metrics.json,0.037097119907303765,0.0001097949812527954,0.00014314985418641493,9.992420666396273e-05,506452,2,,,1.12.1
+mppca_s020,MP-PCA sigma=0.20,sigma_sweep,0.2,ready,mppca_dbrain_sigma_200_final,run_metrics,tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_200/dti_metrics.json,0.05319713796245046,0.00014869872925218978,0.0002004669448903017,0.00013012093184980048,506452,2,,,1.12.1
+drcnet_rgs_k16_s005,DRCNet-Hybrid-RGS sigma=0.05,sigma_sweep,0.05,pending_lightning,drcnet_dbrain_sigma_050_ablation,,,,,,,,,,,1.12.1
+drcnet_rgs_k16_s015,DRCNet-Hybrid-RGS sigma=0.15,sigma_sweep,0.15,pending_lightning,drcnet_dbrain_sigma_150_ablation,,,,,,,,,,,1.12.1
+drcnet_rgs_k16_s020,DRCNet-Hybrid-RGS sigma=0.20,sigma_sweep,0.2,pending_lightning,drcnet_dbrain_sigma_200_ablation,,,,,,,,,,,1.12.1
+restormer_rgs_k16_s005,Restormer-Hybrid-RGS sigma=0.05,sigma_sweep,0.05,pending_lightning,restormer_dbrain_sigma_050_ablation,,,,,,,,,,,1.12.1
+restormer_rgs_k16_s015,Restormer-Hybrid-RGS sigma=0.15,sigma_sweep,0.15,pending_lightning,restormer_dbrain_sigma_150_ablation,,,,,,,,,,,1.12.1
+restormer_rgs_k16_s020,Restormer-Hybrid-RGS sigma=0.20,sigma_sweep,0.2,pending_lightning,restormer_dbrain_sigma_200_ablation,,,,,,,,,,,1.12.1
+drcnet_film_k16,DRCNet FiLM,film_ablation,0.1,pending_retrain,drcnet_dbrain_rgs_film_conditioning,,,,,,,,,,,1.12.1
+restormer_film_k16,Restormer FiLM,film_ablation,0.1,pending_retrain,restormer_dbrain_rgs_film_conditioning,,,,,,,,,,,1.12.1
