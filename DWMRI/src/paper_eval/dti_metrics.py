@@ -31,6 +31,30 @@ def _with_contract(metrics: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+PHYSICAL_MD_RANGE_MM2_S = (1e-4, 5e-3)
+
+
+def _gt_tissue_md_median(
+    gt_xyzv: np.ndarray, bvals: np.ndarray, md_map: np.ndarray
+) -> float:
+    b0 = np.asarray(gt_xyzv)[..., np.asarray(bvals) <= 50].mean(axis=-1)
+    tissue = b0 > 0.1 * np.percentile(b0, 99)
+    md = np.asarray(md_map)[tissue]
+    md = md[np.isfinite(md)]
+    return float(np.median(md)) if md.size else float("nan")
+
+
+def _assert_gt_dti_physical(gt_xyzv, bvals, g_dti) -> float:
+    med = _gt_tissue_md_median(gt_xyzv, bvals, g_dti["md"])
+    lo, hi = PHYSICAL_MD_RANGE_MM2_S
+    if not (lo <= med <= hi):
+        raise ValueError(
+            f"dti_gt_sanity_failed: median GT tissue MD={med:.3e} outside [{lo:.0e}, {hi:.0e}] mm^2/s "
+            "(check gradient table and b-value units)"
+        )
+    return med
+
+
 def compute_dti_maps(data_xyzv: np.ndarray, bvals: np.ndarray, bvecs: np.ndarray):
     gtab = gradient_table(bvals, bvecs=bvecs)
     tenfit = dti.TensorModel(gtab).fit(data_xyzv)
@@ -79,6 +103,7 @@ def compute_dti_errors(
 ) -> Dict[str, Any]:
     d_dti = compute_dti_maps(denoised_xyzv, bvals, bvecs)
     g_dti = compute_dti_maps(gt_xyzv, bvals, bvecs)
+    gt_md = _assert_gt_dti_physical(gt_xyzv, bvals, g_dti)
     if roi_mask is None:
         roi_mask = np.ones_like(g_dti["fa"], dtype=bool)
 
@@ -92,6 +117,7 @@ def compute_dti_errors(
         "rd_mae": mae(d_dti["rd"], g_dti["rd"]),
         "dti_sanity_denoised": _map_sanity(d_dti),
         "dti_sanity_gt": _map_sanity(g_dti),
+        "dti_gt_tissue_md_median": gt_md,
     }
 
 

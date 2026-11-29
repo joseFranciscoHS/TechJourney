@@ -7,6 +7,7 @@ from dipy.io.gradients import read_bvals_bvecs
 from dipy.io.image import load_nifti
 from dipy.segment.mask import median_otsu
 
+from .gradients import decode_explore_dti_bmatrix, direction_design_condition
 from .noise import add_noise
 
 np.random.seed(91021)
@@ -38,32 +39,23 @@ class DBrainDataLoader:
         logging.info(f"Loading gradient table from {self.bvecs_path}")
         b_matrix = np.loadtxt(self.bvecs_path)
         logging.info(f"B-matrix shape: {b_matrix.shape}")
-
-        # TODO: tech debt — verify B-matrix column conventions across external datasets.
-        bvecs = np.zeros((b_matrix.shape[0], 3))
-        bvecs[:, 0] = b_matrix[:, 3]  # xy component
-        bvecs[:, 1] = b_matrix[:, 4]  # xz component
-        bvecs[:, 2] = b_matrix[:, 5]  # yz component
-        # Compute the magnitudes
-        magnitudes = np.linalg.norm(bvecs, axis=1)
-        # Identify non-zero magnitudes
-        non_zero_mask = (
-            magnitudes > 1e-8
-        )  # Threshold for considering a magnitude as non-zero
-        # Normalize only the non-zero vectors
-        bvecs[non_zero_mask] = (
-            bvecs[non_zero_mask] / magnitudes[non_zero_mask, np.newaxis]
-        )
-        # Create b-values
-        bvals = np.zeros(b_matrix.shape[0])
-        bvals[np.sum(b_matrix, axis=1) > 0] = self.bvalue
-
-        # Now create the gradient table
-        gtab = gradient_table(bvals, bvecs=bvecs)
+        bvals_measured, bvecs = decode_explore_dti_bmatrix(b_matrix)
+        dwi = bvals_measured > 0
+        if np.any(dwi):
+            rel = np.abs(bvals_measured[dwi] - float(self.bvalue)) / float(self.bvalue)
+            if rel.max() > 0.01:
+                raise ValueError(
+                    f"b-matrix trace range [{bvals_measured[dwi].min():.1f}, "
+                    f"{bvals_measured[dwi].max():.1f}] does not match configured bvalue={self.bvalue}"
+                )
+        bvals = np.where(dwi, float(self.bvalue), 0.0)
         logging.info(
-            f"Gradient table created - {len(bvals)} gradients, {np.sum(bvals > 0)} non-zero b-values"
+            "Gradient table decoded (ExploreDTI): %d b0, %d DWI, direction design cond=%.2f",
+            int(np.sum(~dwi)),
+            int(np.sum(dwi)),
+            direction_design_condition(bvecs[dwi]),
         )
-        return gtab
+        return gradient_table(bvals, bvecs=bvecs)
 
     def load_data(self):
         logging.info(f"Loading data from {self.nii_path}")
