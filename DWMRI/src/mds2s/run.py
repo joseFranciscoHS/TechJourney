@@ -9,10 +9,10 @@ from torch.utils.data import DataLoader, TensorDataset
 from mds2s.fit import fit_model
 from mds2s.model import Self2self
 from mds2s.reconstruction import reconstruct_dwis
-from paper_eval.dti_metrics import save_dti_metrics, try_compute_dti_errors
+from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from utils import setup_logging
 from utils.checkpoint import load_checkpoint
-from utils.data import DBrainDataLoader, StanfordDataLoader, invert_normalization
+from utils.data import DBrainDataLoader, StanfordDataLoader
 from utils.eval_protocol import (
     apply_reconstruction_eval_protocol,
     compute_roi_mask,
@@ -299,6 +299,8 @@ def main(
                 f"mean: {reconstructed_dwis.mean():.4f}"
             )
             logging.info(f"Reconstructed DWIs dtype: {reconstructed_dwis.dtype}")
+            # (Z, V, X, Y), before the eval protocol. DTI transposes this copy.
+            reconstructed_native_zvxy = reconstructed_dwis
             reconstructed_dwis = apply_reconstruction_eval_protocol(
                 reconstructed_dwis,
                 original_data,
@@ -322,7 +324,9 @@ def main(
                 _raw = np.asarray(reconstructed_dwis)
                 _raw_path = os.path.join(_vol_dir, "denoised_mds2s_raw.npy")
                 np.save(_raw_path, _raw.astype(np.float32))
-                logging.info("Saved MDS2S raw volume %s shape=%s", _raw_path, _raw.shape)
+                logging.info(
+                    "Saved MDS2S raw volume %s shape=%s", _raw_path, _raw.shape
+                )
                 try:
                     from paper_eval.export_denoised import save_arm
                     from utils.data import invert_normalization
@@ -345,7 +349,9 @@ def main(
                         else None
                     )
                     if src_full is None or src_full.shape[-1] < take_volumes:
-                        raise RuntimeError("missing full normalized volume for b0 assemble")
+                        raise RuntimeError(
+                            "missing full normalized volume for b0 assemble"
+                        )
                     # Crop Z to match reconstruct if needed (shared take_z vs raw Z).
                     if dwi_01.shape[2] != src_full.shape[2]:
                         z = min(dwi_01.shape[2], src_full.shape[2])
@@ -428,37 +434,21 @@ def main(
                 settings.reconstruct, "compute_dti", True
             ):
                 try:
-                    nb0 = int(settings.data.num_b0s)
-                    den_dwi_xyzv = np.transpose(
-                        reconstructed_dwis.astype(np.float64), (2, 3, 0, 1)
-                    )
-                    den_xyzv = np.concatenate(
-                        [gt_xyzv_for_dti[..., :nb0], den_dwi_xyzv], axis=-1
-                    )
-                    norm_params = getattr(data_loader, "norm_params_", None)
-                    if norm_params is not None:
-                        gt_xyzv_for_dti = invert_normalization(
-                            gt_xyzv_for_dti, norm_params[: int(take_volumes)]
-                        )
-                        den_dwis = invert_normalization(
-                            den_dwi_xyzv, norm_params[nb0 : int(take_volumes)]
-                        )
-                        den_xyzv = np.concatenate(
-                            [gt_xyzv_for_dti[..., :nb0], den_dwis.astype(np.float64)],
-                            axis=-1,
-                        )
+                    # (Z, V, X, Y) -> (X, Y, Z, V), the layout shared metrics expect.
+                    dwi_native_xyzv = np.transpose(
+                        reconstructed_native_zvxy, (2, 3, 0, 1)
+                    ).astype(np.float64)
                     gtab = data_loader.load_gradient_table()
-                    bvals = np.asarray(gtab.bvals)[: int(take_volumes)]
-                    bvecs = np.asarray(gtab.bvecs)[: int(take_volumes)]
-                    roi_thr = getattr(
-                        settings.reconstruct, "metrics_roi_threshold", 0.02
-                    )
-                    dti = try_compute_dti_errors(
-                        den_xyzv,
+                    dti = evaluate_dti_canonical(
+                        dwi_native_xyzv,
                         gt_xyzv_for_dti,
-                        bvals,
-                        bvecs,
-                        roi_threshold=roi_thr,
+                        getattr(data_loader, "norm_params_", None),
+                        gtab.bvals,
+                        gtab.bvecs,
+                        nb0=int(settings.data.num_b0s),
+                        roi_threshold=getattr(
+                            settings.reconstruct, "metrics_roi_threshold", 0.02
+                        ),
                     )
                     save_dti_metrics(dti, metrics_dir)
                 except Exception as dti_exc:

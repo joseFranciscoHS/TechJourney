@@ -23,6 +23,8 @@ jobs:
   - ../tmp/paper_final_shared_npy/noisy_dwi_xyzv.npy
   - --gt
   - ../tmp/paper_final_shared_npy/gt_dwi_xyzv.npy
+  - --gt-full
+  - ../tmp/paper_final_shared_npy/gt_full_xyzv.npy
   - --norm-params
   - ../tmp/paper_final_shared_npy/norm_params.npy
   - --bvecs-path
@@ -3744,6 +3746,8 @@ jobs:
   - ../tmp/paper_final_shared_npy_sigma_050/noisy_dwi_xyzv.npy
   - --gt
   - ../tmp/paper_final_shared_npy_sigma_050/gt_dwi_xyzv.npy
+  - --gt-full
+  - ../tmp/paper_final_shared_npy_sigma_050/gt_full_xyzv.npy
   - --norm-params
   - ../tmp/paper_final_shared_npy_sigma_050/norm_params.npy
   - --bvecs-path
@@ -3889,6 +3893,8 @@ jobs:
   - ../tmp/paper_final_shared_npy_sigma_100/noisy_dwi_xyzv.npy
   - --gt
   - ../tmp/paper_final_shared_npy_sigma_100/gt_dwi_xyzv.npy
+  - --gt-full
+  - ../tmp/paper_final_shared_npy_sigma_100/gt_full_xyzv.npy
   - --norm-params
   - ../tmp/paper_final_shared_npy_sigma_100/norm_params.npy
   - --bvecs-path
@@ -4034,6 +4040,8 @@ jobs:
   - ../tmp/paper_final_shared_npy_sigma_150/noisy_dwi_xyzv.npy
   - --gt
   - ../tmp/paper_final_shared_npy_sigma_150/gt_dwi_xyzv.npy
+  - --gt-full
+  - ../tmp/paper_final_shared_npy_sigma_150/gt_full_xyzv.npy
   - --norm-params
   - ../tmp/paper_final_shared_npy_sigma_150/norm_params.npy
   - --bvecs-path
@@ -4179,6 +4187,8 @@ jobs:
   - ../tmp/paper_final_shared_npy_sigma_200/noisy_dwi_xyzv.npy
   - --gt
   - ../tmp/paper_final_shared_npy_sigma_200/gt_dwi_xyzv.npy
+  - --gt-full
+  - ../tmp/paper_final_shared_npy_sigma_200/gt_full_xyzv.npy
   - --norm-params
   - ../tmp/paper_final_shared_npy_sigma_200/norm_params.npy
   - --bvecs-path

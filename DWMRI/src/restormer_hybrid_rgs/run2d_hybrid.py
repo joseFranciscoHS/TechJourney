@@ -21,13 +21,13 @@ from drcnet_hybrid_rgs.reconstruction2d import (
     reconstruct_dwis_rgs_2d,
     reconstruct_dwis_sequential_sliding_k_2d,
 )
-from paper_eval.dti_metrics import save_dti_metrics, try_compute_dti_errors
+from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from paper_eval.export_denoised import maybe_export_denoised
 from restormer_hybrid_rgs.fit import fit_model
 from restormer_hybrid_rgs.model2d import ResCNN2D
 from restormer_hybrid_rgs.restormer_arch_2d import Restormer2D
 from utils import setup_logging
-from utils.data import DBrainDataLoader, StanfordDataLoader, invert_normalization
+from utils.data import DBrainDataLoader, StanfordDataLoader
 from utils.eval_protocol import (
     apply_reconstruction_eval_protocol,
     compute_roi_mask,
@@ -110,9 +110,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Restormer hybrid 2D (RGS / sequential-K)"
     )
-    parser.add_argument(
-        "--dataset", default="dbrain", choices=["dbrain", "stanford"]
-    )
+    parser.add_argument("--dataset", default="dbrain", choices=["dbrain", "stanford"])
     parser.add_argument("--config", default=None)
     parser.add_argument(
         "--set",
@@ -212,9 +210,7 @@ def main():
     _sub_seg = training_subset_checkpoint_segment(settings.train)
     _bb_seg = f"_bb_{_backbone_path_segment(settings)}"
     _path_mid = (
-        [bvalue_segment, f"2d_{vol_seg}"]
-        + ([_sub_seg] if _sub_seg else [])
-        + [_bb_seg]
+        [bvalue_segment, f"2d_{vol_seg}"] + ([_sub_seg] if _sub_seg else []) + [_bb_seg]
     )
     checkpoint_dir = os.path.join(
         settings.train.checkpoint_dir,
@@ -422,32 +418,13 @@ def main():
             if getattr(settings.reconstruct, "compute_dti", True):
                 try:
                     gtab = data_loader.load_gradient_table()
-                    bvals = np.asarray(gtab.bvals)[:take_volumes]
-                    bvecs = np.asarray(gtab.bvecs)[:take_volumes]
-                    nb0 = int(settings.data.num_b0s)
-                    gt_xyzv = original_xyzv_b0.astype(np.float64)
-                    den_xyzv = np.concatenate(
-                        [gt_xyzv[..., :nb0], recon_xyzv.astype(np.float64)],
-                        axis=-1,
-                    )
-                    norm_params = getattr(data_loader, "norm_params_", None)
-                    if norm_params is not None:
-                        gt_xyzv = invert_normalization(
-                            gt_xyzv, norm_params[:take_volumes]
-                        )
-                        den_dwis = invert_normalization(
-                            recon_xyzv.astype(np.float64),
-                            norm_params[nb0:take_volumes],
-                        )
-                        den_xyzv = np.concatenate(
-                            [gt_xyzv[..., :nb0], den_dwis.astype(np.float64)],
-                            axis=-1,
-                        )
-                    dti_metrics = try_compute_dti_errors(
-                        den_xyzv,
-                        gt_xyzv,
-                        bvals,
-                        bvecs,
+                    dti_metrics = evaluate_dti_canonical(
+                        recon_xyzv_native,
+                        original_xyzv_b0,
+                        getattr(data_loader, "norm_params_", None),
+                        gtab.bvals,
+                        gtab.bvecs,
+                        nb0=int(settings.data.num_b0s),
                         roi_threshold=roi_thr,
                     )
                 except Exception as exc:  # pragma: no cover - runtime dependent

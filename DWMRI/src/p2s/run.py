@@ -29,9 +29,9 @@ from dipy.denoise.patch2self import patch2self
 from dipy.io.image import load_nifti, save_nifti
 
 from p2s.sklearn_patch2self import patch2self_sklearn
-from paper_eval.dti_metrics import save_dti_metrics, try_compute_dti_errors
+from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from utils import setup_logging
-from utils.data import DBrainDataLoader, StanfordDataLoader, invert_normalization
+from utils.data import DBrainDataLoader, StanfordDataLoader
 from utils.eval_protocol import (
     apply_reconstruction_eval_protocol,
     compute_roi_mask,
@@ -407,7 +407,9 @@ def main(
         # Metrics — DWI volumes only (b0s excluded for fairness)
         b0_threshold = int(getattr(settings.patch2self, "b0_threshold", 50))
         dwi_mask = bvals > b0_threshold
-        den_dwi = denoised_data[..., dwi_mask]
+        # Boolean indexing copies, so the eval protocol cannot mutate the DTI input.
+        den_dwi_native = denoised_data[..., dwi_mask]
+        den_dwi = den_dwi_native
         logging.info(f"Reconstructed DWIs shape: {den_dwi.shape}")
         logging.info(
             f"Reconstructed DWIs min: {den_dwi.min():.4f}, "
@@ -510,23 +512,26 @@ def main(
                 bvals_full = np.asarray(gtab.bvals)[:n_vols]
                 bvecs_full = np.asarray(gtab.bvecs)[:n_vols]
                 roi_thr = getattr(settings.reconstruct, "metrics_roi_threshold", 0.02)
-                gt_for_dti = original_data.astype(np.float64)
-                den_for_dti = denoised_data.astype(np.float64)
-                norm_params = getattr(data_loader, "norm_params_", None)
-                if norm_params is not None:
-                    gt_for_dti = invert_normalization(
-                        gt_for_dti, norm_params[:n_vols]
-                    ).astype(np.float64)
-                    den_for_dti = invert_normalization(
-                        den_for_dti, norm_params[:n_vols]
-                    ).astype(np.float64)
-                dti = try_compute_dti_errors(
-                    den_for_dti,
-                    gt_for_dti,
-                    bvals_full,
-                    bvecs_full,
-                    roi_threshold=roi_thr,
-                )
+                try:
+                    dti = evaluate_dti_canonical(
+                        den_dwi_native,
+                        original_data,
+                        getattr(data_loader, "norm_params_", None),
+                        bvals_full,
+                        bvecs_full,
+                        nb0=int(np.sum(~dwi_mask)),
+                        roi_threshold=roi_thr,
+                    )
+                except Exception as dti_exc:
+                    logging.warning("DTI metrics skipped: %s", dti_exc)
+                    dti = {
+                        "fa_mae": None,
+                        "md_mae": None,
+                        "ad_mae": None,
+                        "rd_mae": None,
+                        "dti_reference": "clean_gt",
+                        "dti_skipped_reason": str(dti_exc),
+                    }
                 save_dti_metrics(dti, metrics_dir)
             else:
                 save_dti_metrics(

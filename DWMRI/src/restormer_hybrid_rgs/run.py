@@ -10,7 +10,7 @@ import torch
 import wandb
 from torch.utils.data import DataLoader
 
-from paper_eval.dti_metrics import save_dti_metrics, try_compute_dti_errors
+from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from paper_eval.export_denoised import maybe_export_denoised
 from restormer_hybrid_rgs.data import TrainingDataSet
 from restormer_hybrid_rgs.fit import fit_model
@@ -25,7 +25,6 @@ from utils.data import (
     DBrainDataLoader,
     StanfordDataLoader,
     compute_brain_mask,
-    invert_normalization,
 )
 from utils.eval_protocol import (
     apply_reconstruction_eval_protocol,
@@ -893,36 +892,16 @@ def main(
             ):
                 try:
                     gtab = data_loader.load_gradient_table()
-                    bvals = np.asarray(gtab.bvals)[:take_volumes]
-                    bvecs = np.asarray(gtab.bvecs)[:take_volumes]
-                    nb0 = int(settings.data.num_b0s)
-                    gt_xyzv = original_xyzv_b0.astype(np.float64)
-                    den_xyzv = np.concatenate(
-                        [gt_xyzv[..., :nb0], reconstructed_dwis.astype(np.float64)],
-                        axis=-1,
-                    )
-                    norm_params = getattr(data_loader, "norm_params_", None)
-                    if norm_params is not None:
-                        gt_xyzv = invert_normalization(
-                            gt_xyzv, norm_params[:take_volumes]
-                        )
-                        den_dwis = invert_normalization(
-                            reconstructed_dwis.astype(np.float64),
-                            norm_params[nb0:take_volumes],
-                        )
-                        den_xyzv = np.concatenate(
-                            [gt_xyzv[..., :nb0], den_dwis.astype(np.float64)],
-                            axis=-1,
-                        )
-                    roi_thr = getattr(
-                        settings.reconstruct, "metrics_roi_threshold", 0.02
-                    )
-                    dti_metrics = try_compute_dti_errors(
-                        den_xyzv,
-                        gt_xyzv,
-                        bvals,
-                        bvecs,
-                        roi_threshold=roi_thr,
+                    dti_metrics = evaluate_dti_canonical(
+                        reconstructed_dwis_native,
+                        original_xyzv_b0,
+                        getattr(data_loader, "norm_params_", None),
+                        gtab.bvals,
+                        gtab.bvecs,
+                        nb0=int(settings.data.num_b0s),
+                        roi_threshold=getattr(
+                            settings.reconstruct, "metrics_roi_threshold", 0.02
+                        ),
                     )
                     save_dti_metrics(dti_metrics, metrics_dir)
                     logging.info("DTI metrics: %s", dti_metrics)

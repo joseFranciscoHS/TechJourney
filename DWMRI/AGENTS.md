@@ -10,6 +10,7 @@ This folder is the **Diffusion-weighted MRI** reconstruction and denoising works
 - `.cursor/skills/j-invariance-dwmri-reviewer/` — skill for blind-spot / J-invariant denoising review.
 - `.cursor/skills/dwmri-plan-me/` — user-invoked alias to start implementation planning.
 - `.cursor/skills/dwmri-implementation-planning/` — grilling-style planning before new work.
+- `.cursor/skills/dwmri-plan-con-tests/` — required plan shape: ordered steps, unit tests, and critical code (rule `.cursor/rules/planes-con-tests.mdc`).
 - `.cursor/skills/dwmri-handoff/` — session handoff for agent continuity.
 
 Human-oriented install and feature overview: [src/README.md](src/README.md).

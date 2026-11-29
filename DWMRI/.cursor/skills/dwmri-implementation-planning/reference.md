@@ -101,6 +101,17 @@ Use this structure for the final deliverable:
 1. …
 2. …
 
+## Código crítico (obligatorio)
+Follow [dwmri-plan-con-tests](../dwmri-plan-con-tests/SKILL.md). Include signatures, contracts, and the validations (`ValueError` / `assert`) for new or changed code, plus the fragile call sites. Prioritize indices, axis layouts, units, volume windows, and seeds. Paste the critical snippets, not only a description.
+
+## Unit tests (obligatorio)
+Follow [dwmri-plan-con-tests](../dwmri-plan-con-tests/SKILL.md). pytest, under `tests/`:
+
+- at least one test per implementation step (name, what it checks, expected value, tolerance);
+- at least one regression test that fails on the current code and passes after the fix;
+- small synthetic fixtures (CPU, under 5 s); real data only opt-in (`DWMRI_REAL_DATA=1`, skip if the file is missing);
+- an AST or grep guard when the bug was "each call site has its own version".
+
 ## Validation / test plan
 - [ ] …
 

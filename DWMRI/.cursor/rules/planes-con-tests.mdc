@@ -1,0 +1,13 @@
+---
+description: Todo plan en DWMRI debe incluir pasos estructurados, unit tests y codigo critico (skill dwmri-plan-con-tests).
+alwaysApply: true
+---
+
+# Planes con unit tests (obligatorio)
+
+Para cada plan que se vaya a trabajar en este repo (modo plan, CreatePlan o plan escrito en chat):
+
+- Lee y sigue el skill [`dwmri-plan-con-tests`](../skills/dwmri-plan-con-tests/SKILL.md) antes de redactarlo.
+- El plan debe traer pasos estructurados para corregir/implementar, UNIT TESTS (pytest) que validen cada paso, y el codigo critico que reduce errores durante la implementacion.
+- Un plan sin seccion de unit tests o sin codigo critico no esta terminado.
+- Aplica tambien al template de `dwmri-implementation-planning`.

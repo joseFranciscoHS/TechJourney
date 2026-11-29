@@ -7,6 +7,10 @@ import dipy.reconst.dti as dti
 import numpy as np
 from dipy.core.gradients import gradient_table
 
+from paper_eval.export_denoised import assemble_denorm_4d
+from utils.data import invert_normalization
+from utils.eval_protocol import compute_roi_mask, summarize_roi
+
 
 def _null_dti_metrics(reason: str, *, reference: str = "clean_gt") -> Dict[str, Any]:
     return {
@@ -28,10 +32,13 @@ def _with_contract(metrics: Dict[str, Any]) -> Dict[str, Any]:
     out.setdefault("rd_mae", None)
     out.setdefault("dti_reference", "clean_gt")
     out.setdefault("dti_skipped_reason", None)
+    out.setdefault("dti_protocol_version", None)
     return out
 
 
 PHYSICAL_MD_RANGE_MM2_S = (1e-4, 5e-3)
+DTI_PROTOCOL_VERSION = 2
+B0_THRESHOLD = 50.0
 
 
 def _gt_tissue_md_median(
@@ -151,6 +158,102 @@ def bvals_bvecs_truncated_from_dbrain_matrix(
     return bvals, bvecs
 
 
+def assemble_canonical_dti_stack(dwi_native_01, gt_full_01, norm_params, *, nb0):
+    """Return ``(den_phys, gt_phys)``, each ``(X, Y, Z, nb0 + G)`` as ``[clean GT b0s, DWIs]``.
+
+    ``dwi_native_01`` is the arm output in normalized space, captured before
+    ``apply_reconstruction_eval_protocol``. b0 channels always come from the
+    clean normalized ground truth.
+    """
+    if np.asarray(dwi_native_01).ndim != 4 or np.asarray(gt_full_01).ndim != 4:
+        raise ValueError("dti_stack_expects_4d")
+    if dwi_native_01.shape[:3] != gt_full_01.shape[:3]:
+        raise ValueError(
+            f"dti_spatial_mismatch native={dwi_native_01.shape} gt={gt_full_01.shape}"
+        )
+    take = int(nb0) + int(dwi_native_01.shape[-1])
+    params = np.asarray(norm_params, dtype=np.float64)
+    if gt_full_01.shape[-1] < take or params.shape[0] < take:
+        raise ValueError(
+            f"dti_window_too_short take={take} gt_V={gt_full_01.shape[-1]} "
+            f"norm_params={params.shape[0]}"
+        )
+    gt01 = np.asarray(gt_full_01[..., :take], dtype=np.float64)
+    params = params[:take]
+    den_phys = assemble_denorm_4d(dwi_native_01, gt01, int(nb0), take, params)
+    gt_phys = invert_normalization(gt01, params)
+    return den_phys.astype(np.float64), gt_phys.astype(np.float64)
+
+
+def evaluate_dti_canonical(
+    dwi_native_01,
+    gt_full_01,
+    norm_params,
+    bvals,
+    bvecs,
+    *,
+    nb0,
+    roi_threshold=0.02,
+):
+    """FA/MD/AD/RD MAE vs clean GT with the single D-Brain protocol shared by every arm.
+
+    ``dwi_native_01`` must be captured BEFORE ``apply_reconstruction_eval_protocol``.
+    The ROI is ``Omega_ROI^eval``: voxels where any normalized GT DWI exceeds
+    ``roi_threshold``. b0s are the clean GT; diffusion volumes stay on the native
+    (not per-volume rescaled) scale.
+    """
+    if norm_params is None:
+        raise ValueError("dti_requires_norm_params")
+    if roi_threshold is None:
+        raise ValueError("dti_requires_roi_threshold")
+    nb0 = int(nb0)
+    take = nb0 + int(np.asarray(dwi_native_01).shape[-1])
+    bvals = np.asarray(bvals, dtype=np.float64)[:take]
+    bvecs = np.asarray(bvecs, dtype=np.float64)[:take]
+    if (
+        nb0 < 1
+        or len(bvals) != take
+        or np.any(bvals[:nb0] > B0_THRESHOLD)
+        or np.any(bvals[nb0:] <= B0_THRESHOLD)
+    ):
+        raise ValueError(
+            f"dti_gradient_window_mismatch nb0={nb0} take={take} "
+            f"bvals_head={bvals[: nb0 + 1].tolist()}"
+        )
+    den_phys, gt_phys = assemble_canonical_dti_stack(
+        dwi_native_01, gt_full_01, norm_params, nb0=nb0
+    )
+    reason = _validate_dti_inputs(den_phys, gt_phys, bvals, bvecs)
+    if reason is not None:
+        raise ValueError(reason)
+    roi = compute_roi_mask(np.asarray(gt_full_01)[..., nb0:take], roi_threshold)
+    n_roi, roi_pct = summarize_roi(roi)
+    if n_roi == 0:
+        raise ValueError("dti_empty_roi")
+    out = compute_dti_errors(den_phys, gt_phys, bvals, bvecs, roi_mask=roi)
+    out.update(
+        dti_reference="clean_gt",
+        dti_skipped_reason=None,
+        dti_protocol_version=DTI_PROTOCOL_VERSION,
+        dti_roi="omega_roi_eval",
+        dti_roi_threshold=float(roi_threshold),
+        dti_roi_voxels=n_roi,
+        dti_roi_pct=roi_pct,
+        dti_b0_source="clean_gt",
+        dti_dwi_source="native",
+        dti_md_units="mm^2/s",
+    )
+    logging.info(
+        "Canonical DTI v%s: ROI %s voxels (%.1f%%), MD median %.3e mm^2/s",
+        DTI_PROTOCOL_VERSION,
+        n_roi,
+        roi_pct,
+        out["dti_gt_tissue_md_median"],
+    )
+    return _with_contract(out)
+
+
+# TODO: tech debt — legacy ROI on physical GT; only cascade_mppca still calls this
 def try_compute_dti_errors(
     denoised_xyzv: np.ndarray,
     gt_xyzv: np.ndarray,
