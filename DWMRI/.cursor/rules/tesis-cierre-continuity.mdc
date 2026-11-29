@@ -1,0 +1,26 @@
+---
+description: Continuidad de sesion y entorno para el cierre de la tesis DWMRI (Hybrid RGS). Lee y actualiza la bitacora viva; flujo de GPU via Lightning AI.
+alwaysApply: true
+---
+
+# Cierre de tesis DWMRI: continuidad y entorno
+
+## Bitacora viva (fuente de verdad del progreso)
+
+- **Al iniciar** cualquier trabajo de tesis/paper, lee primero [`experiments/tesis_cierre_progreso.md`](../../experiments/tesis_cierre_progreso.md) para no rehacer ni re-explicar lo ya resuelto.
+- **Al terminar** una tarea con avance real, actualiza esa bitacora: `snapshot`, casillas de la hoja de ruta, y una linea en el `Changelog` (mas una entrada en "Registro de evaluaciones" si fue una revision de fondo).
+- No dupliques contenido: enlaza por ruta a `paper/`, `experiments/checklist_pruebas_paper.md`, etc.
+
+## Enfoque actual
+
+- Cerrar el **paper publicable** (el manuscrito es la tesis). Prerrequisitos Tier 0/1, destino Tier 2 (ver plan `tesis_dwmri_evaluacion` y la bitacora).
+
+## Entorno y GPU (local sin GPU -> Lightning AI)
+
+- El entorno local **no tiene GPU**. Las pruebas que requieran GPU se corren en **Lightning AI**.
+- Flujo para una prueba con GPU:
+  1. `commit` + `push` de la rama `main` con los ultimos cambios.
+  2. En Lightning AI, hacer `pull` de `main` antes de ejecutar.
+  3. Correr el job GPU alla; traer resultados/metricas de vuelta y registrarlos en la bitacora.
+- Tareas sin GPU (edicion del `.tex`, figuras ya generadas, docs, analisis) se hacen en local.
+- Para retomar o registrar progreso rapido, usa el skill `dwmri-tesis-progreso`.

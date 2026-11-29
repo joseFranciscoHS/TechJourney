@@ -6,10 +6,11 @@
 \usepackage{multirow}
 \usepackage{siunitx}
 \usepackage{float}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
 \usepackage{hyperref}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds,shapes.geometric}
-\usepackage{todonotes}
 
 \journal{Medical Image Analysis}
 
@@ -47,15 +48,7 @@ introduced a volume-wise J-invariant strategy in which each target diffusion vol
 Although effective, these methods benefit from broad angular context and may require relatively large volume (each one correspondint of a gradient direction) sets to provide sufficient denoising information. On the other hand, Self2Self-style methods mask pixels, or voxels, to train a network thta infers the clean (hidden) values given the spatial context \cite{self2self}.
 
 For our purposes, Patch2Self and Self2Self can be used as complementary strategies because DW-MRI contains both angular redundancy  across $G$ gradient directions (volumens) and spatial redundancy within each 3D volume. In this work, we introduce the Hybrid Random Gradient Subset (Hybrid RGS) framework. Our proposal preserves self-supervised denoising performance while reduces the angular context required by each training and inference sample. Rather than conditioning simultaneously on the remaining $G-1$ non-target gradients, Hybrid RGS processes a compact input of $K$ volumes ($K\ll G$): one masked target together with $K-1$ non-target context volumes.
-\todo[author=MR, color=orange, inline]{K o K-1, K es mas compacto}
-\todo[author=FHS, color=cyan, inline]{Adoptamos $K$ como par\'ametro compacto (1 target + $K-1$ context); ver Table~\ref{tab:notation}.}
-\todo[author=MR, color=orange, inline]{por muestreados aleatoriamente y no seleccionados lo mas equi-angular-espaciados?}
-\todo[author=FHS, color=cyan, inline]{Random preferido por diversidad angular v\'ia remuestreo -> esa es la propuesta; sequential es el control determinista (ablaci\'on). Equiangular fijo no se evalu\'o.}
-\todo[author=MR, color=orange, inline]{lo que sigue posde ser la respuesta, INTERESANTE}
-\todo[author=FHS, color=cyan, inline]{P\'arrafo siguiente expandido: random+resample vs subconjunto equiangular fijo.}
 A fixed equiangularly spaced subset can cover the sphere well in a single draw, but it freezes the angular neighborhood of each target. Instead, the $K-1$ context volumes are sampled randomly and the subset is resampled across iterations, so that the per-sample channel count remains fixed at $K$ while the model sees many different neighborhoods over the full set of $G$ directions. Empirically, random sampling outperforms deterministic sequential windows at the same $K$ in ROI PSNR; a fixed equiangular selector was not evaluated and is left for future work. Within each subset, the target is partially masked, and the model predicts the supervised voxels from unmasked spatial information and the limited auxiliary angular context.
-\todo[author=MR, color=orange, inline]{Se enmascara el voxel ventral del target dado el contexto ruidoso en le target? tambien se usan todos los demas gradientes, se enmascara en los demas el central?}
-\todo[author=FHS, color=cyan, inline]{No: no hay voxel central tipo N2V. Input de $K$ canales: $K-1$ contextos aleatorios (ruido natural, sin m\'ascara) + canal $K$ = target con m\'ascara Bernoulli ($p=0.3$). No se usan todos los $G-1$; solo $K-1$. La red predice el target (canal $K$); loss solo en voxels enmascarados.}
 The full acquisition remains available for subset sampling; the reduction applies to the number of volumes processed per sample, not to the number acquired. This design reduces input dimensionality and memory demand while supporting architecture-agnostic deployment with compact convolutional, transformer-style, two-dimensional, and three-dimensional denoisers.
 
 The main contributions of this manuscript are:
@@ -72,9 +65,6 @@ The main contributions of this manuscript are:
   \item ablation studies quantifying random versus sequential sampling, input subset size $K$, gradient-direction conditioning, noise robustness, real-scanner generalization, and sensitivity to backbone capacity and spatial dimensionality.
 
 \end{itemize}
-
-\todo[author=MR, color=orange, inline]{Faltan citas arriba}
-\todo[author=FHS, color=cyan, inline]{Citas completadas: placeholders falta/flata reemplazados por claves en references.bib / recfs\_back.tex.}
 
 \section{Related Work}
 \subsection{DW-MRI Denoising}
@@ -165,7 +155,6 @@ where $\Omega_m = \{i:m_i=1\}$ and $\rho(u)=u^2$ in the reported experiments. Th
 \end{figure}
 
 \subsection{J-Invariance of Patch2Self, MD-S2S, and Hybrid RGS}
-\todo[author=FHS, color=cyan, inline]{new 2026-07-20 Rewritten}
 In the standard Noise2Self setting, let $Y=X+\varepsilon$ denote a noisy observation of an unknown clean signal \cite{jinvariance}. Let $\mathcal{I}$ be the set of signal indices, and let $\mathcal{J}$ be a partition of $\mathcal{I}$. A denoiser $f$ is J-invariant with respect to $\mathcal{J}$ if, for every $J\in\mathcal{J}$, its output on $J$ depends only on the observations outside $J$:
 \begin{equation}
   f(y)_J=f(y')_J
@@ -426,6 +415,28 @@ Hybrid RGS uses random gradient subsets rather than locally sequential angular w
 \textbf{RGS mode.} At each training step, an ordered tuple of $K$ distinct gradient indices is sampled uniformly without replacement from $\{0,\ldots,G-1\}$. The volume at position $K-1$ is designated as the masked target, and the volumes at positions $0,\ldots,K-2$ provide context. Every gradient index has the same probability of being selected as the target at each step, permitting coverage of all target indices over the course of training.
 
 \textbf{Sequential mode.} A window start $s$ is sampled uniformly from $\{0,\ldots,G-K\}$, yielding the indices $s,s+1,\ldots,s+K-1$. The final index, $s+K-1$, is the masked target, and the preceding $K-1$ indices provide context. The possible target indices therefore span $\{K-1,\ldots,G-1\}$; the first $K-1$ gradient indices, $\{0,\ldots,K-2\}$, are never used as targets. This asymmetry follows from the adopted boundary convention and must be considered when interpreting the sequential-versus-random gap. Part of the lower PSNR-ROI in sequential mode may result from incomplete target coverage rather than solely from the absence of diverse, nonlocal angular context.
+
+Algorithm~\ref{alg:sampling} specifies both selection procedures, including target assignment, context exclusion, and channel ordering, so that the sequential-versus-random comparison is unambiguous and reproducible.
+
+\begin{algorithm}[ht]
+  \caption{Per-sample gradient selection: Hybrid RGS (random) and the sequential-window control. $G$ is the number of diffusion volumes and $K$ the input channel count. Channels use zero-based indexing; the masked target always occupies channel $K-1$, and the $K-1$ context channels occupy indices $0,\ldots,K-2$.}
+  \label{alg:sampling}
+  \begin{algorithmic}[1]
+    \Procedure{SampleRGS}{$G,K$}
+      \State draw an ordered tuple $(i_1,\ldots,i_K)$ of distinct indices uniformly \emph{without replacement} from $\{0,\ldots,G-1\}$
+      \State $t \gets i_K$ \Comment{target volume (any index is equiprobable)}
+      \State $C_t \gets (i_1,\ldots,i_{K-1})$ \Comment{context gradients; $t\notin C_t$ by construction}
+      \State randomly permute the entries of $C_t$ \Comment{shuffle context channels only}
+      \State \textbf{return} context $C_t$ at channels $0,\ldots,K-2$ and masked target $t$ at channel $K-1$
+    \EndProcedure
+    \Procedure{SampleSequential}{$G,K$}
+      \State draw a window start $s$ uniformly from $\{0,\ldots,G-K\}$
+      \State $t \gets s+K-1$ \Comment{target volume; indices $\{0,\ldots,K-2\}$ are never targets}
+      \State $C_t \gets (s,s+1,\ldots,s+K-2)$ \Comment{preceding $K-1$ gradients, order preserved}
+      \State \textbf{return} context $C_t$ at channels $0,\ldots,K-2$ and masked target $t$ at channel $K-1$
+    \EndProcedure
+  \end{algorithmic}
+\end{algorithm}
 
 Both sampling modes are evaluated on D-Brain with Rician noise at $\sigma=0.1$ using $K=16$, the same masking probability, learning rate, patching strategy, and number of epochs. We evaluate both DRCNet and Restormer to test whether the benefit of random angular context is architecture dependent.
 
@@ -695,7 +706,6 @@ Figure~\ref{fig:dbrain_qualitative} shows a shared-scale multi-method DWI panel 
   \caption{D-Brain qualitative comparison at Rician $\sigma=0.1$: mid-shell DWI, zoomed ROI, and absolute error versus clean reference under shared display ranges for noisy input, MP-PCA, Patch2Self, MD-S2S, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, and clean GT.}
   \label{fig:dbrain_qualitative}
 \end{figure}
-\todo[author=FHS, color=cyan, inline]{We ran a D-Brain post-hoc cascade (Hybrid RGS $\rightarrow$ MP-PCA, $K{=}16$, patch radius 2) for DRCNet and Restormer. Image and DTI metrics did not improve vs.\ the Hybrid-only arms ($\approx{+}0.01$\,dB PSNR; FA/MD MAE essentially unchanged). Cascade is not useful as a second stage on this dataset; Stanford not pursued for the same reason.}
 
 \begin{figure}[H]
   \centering
@@ -716,7 +726,7 @@ The D-Brain experiments provide controlled quantitative evaluation because synth
 
 The Stanford experiment trains the same self-supervised models directly on the noisy Stanford data. We use the same Hybrid RGS objective with $K=16$, target-channel Bernoulli masking, and the same reconstruction loss; no clean targets are used. Although Stanford HARDI contains $G=150$ diffusion directions, each network input still contains only 15 randomly sampled context gradients and one masked target rather than scaling to 149 non-target channels. Patch2Self and MD-S2S are included as self-supervised baselines that are applicable without ground truth. MP-PCA can also be evaluated as a classical preprocessing method when available, but the central comparison is qualitative because all methods operate without an external reference. Evaluation focuses on visual inspection of denoised diffusion-weighted volumes, smoothness and anatomical plausibility of FA and MD maps, and reference-free stability measures such as variance within homogeneous tissue regions.
 
-The Hybrid RGS models were successfully trained and applied to Stanford HARDI volumes. The method can be trained directly on real scanner data using the same self-supervised objective, and denoised outputs can be used to compute downstream tensor-derived maps. Figure~\ref{fig:stanford_stage1} shows a representative axial DWI slice together with fitted FA and MD maps for noisy input, MP-PCA, Patch2Self, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, and two lightweight 2D Hybrid RGS backbones. Because no clean reference exists, the panel is qualitative only and does not include error maps. FiLM-conditioned Stanford models yield internal-reference FA deviations of $0.0356$ for DRCNet-FiLM and $0.0756$ for Restormer-FiLM (deviation from the tensor fit of the acquired noisy signal, not ground-truth error); these numbers indicate that the pipeline can produce stable diffusion-derived summaries on real scanner data.
+The Hybrid RGS models were successfully trained and applied to Stanford HARDI volumes. The method can be trained directly on real scanner data using the same self-supervised objective, and denoised outputs can be used to compute downstream tensor-derived maps. Figure~\ref{fig:stanford_stage1} shows a representative axial DWI slice together with fitted FA and MD maps for noisy input, MP-PCA, Patch2Self, DRCNet-Hybrid-RGS, Restormer-Hybrid-RGS, and two lightweight 2D Hybrid RGS backbones. Because no clean reference exists, the panel is qualitative only and does not include error maps. FiLM-conditioned Stanford models yield internal-reference FA deviations of $0.0356$ for DRCNet-FiLM and $0.0756$ for Restormer-FiLM (deviation from the tensor fit of the acquired noisy signal, not ground-truth error); these numbers indicate that the pipeline can produce stable diffusion-derived summaries on real scanner data. Figure~\ref{fig:stanford_2d3d} additionally compares the 2D and 3D backbones across axial, sagittal, and coronal views to assess through-plane spatial coherence.
 
 \begin{figure}[H]
   \centering
@@ -760,6 +770,8 @@ FiLM conditioning also transfers to Stanford without architectural changes. The 
   }
 \end{table}
 
+Beyond scalar maps, we inspect fiber-orientation reconstruction using constrained spherical deconvolution (CSD). Figure~\ref{fig:stanford_fixels} shows whole-slice fixel glyphs for all methods, and the ROI cubes in the following figures zoom into representative white-matter configurations.
+
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.92\linewidth]{figures/stanford_fixel_glyphs.png}
@@ -788,7 +800,7 @@ FiLM conditioning also transfers to Stanford without architectural changes. The 
   \label{fig:stanford_fixels_gyral_unmasked}
 \end{figure}
 
-\todo[author=FHS, color=cyan, inline]{Draft qualitative reading of Figs.~\ref{fig:stanford_fixels_callosal_unmasked}--\ref{fig:stanford_fixels_gyral_unmasked}: these cubes include low-FA tissue omitted by a strict FA $>0.3$ white-matter mask. In crossing regions the Hybrid RGS columns look smoother and more continuous than the noisy input and remain comparable to MP-PCA. Grey-matter / partial-volume voxels can look messy. There is no fixel ground truth, so this is visual comparison only.}
+Figures~\ref{fig:stanford_fixels_callosal_unmasked}--\ref{fig:stanford_fixels_gyral_unmasked} show triplanar CSD fixel glyphs for three representative $10\times10\times10$ cubes. These cubes deliberately include low-FA tissue that a strict FA\,$>0.3$ white-matter mask would omit. In crossing regions, the Hybrid RGS columns appear smoother and more continuous than the noisy input and remain comparable to MP-PCA, whereas grey-matter and partial-volume voxels can look noisier. Because no fixel ground truth is available, these panels support a visual comparison only.
 
 \begin{figure}[H]
   \centering
@@ -811,10 +823,9 @@ FiLM conditioning also transfers to Stanford without architectural changes. The 
   \label{fig:stanford_dwi_gyral}
 \end{figure}
 
-\todo[author=FHS, color=cyan, inline]{Draft qualitative reading of Figs.~\ref{fig:stanford_dwi_callosal}--\ref{fig:stanford_dwi_gyral}: the red boxes match the fixel cubes. Denoisers reduce grain relative to the noisy DWI while structure in the box stays visible. This is a single-direction $b=2000$ slice, not a mean DWI, and there is no clean reference, so the comparison is visual only.}
+Figures~\ref{fig:stanford_dwi_callosal}--\ref{fig:stanford_dwi_gyral} show one Stanford $b=2000~\mathrm{s/mm^2}$ DWI volume on the same three cubes, with red boxes matching the fixel ROIs. The denoisers reduce granular noise relative to the input while the structure within each box stays visible. Because these are single-direction slices rather than mean DWIs, and no clean reference exists, the comparison remains qualitative.
 
 Overall, the Stanford experiment supports the feasibility of Hybrid RGS beyond synthetic D-Brain corruption. The method can be trained directly on real scanner data, scales from $G=60$ to $G=150$ without architectural changes, and produces outputs suitable for qualitative FA/MD assessment. The main limitation is the absence of ground truth, which prevents claims of quantitative restoration accuracy. Future work should evaluate the same protocol on repeated acquisitions or test--retest datasets where one scan can serve as an approximate reference.
-\todo[author=FHS, color=cyan, inline]{Also see the qualitative ROI panels: unmasked CSD fixels in Figs.~\ref{fig:stanford_fixels_callosal_unmasked}--\ref{fig:stanford_fixels_gyral_unmasked} and DWI zooms in Figs.~\ref{fig:stanford_dwi_callosal}--\ref{fig:stanford_dwi_gyral}.}
 
 \section{Discussion}
 The experiments support Hybrid RGS primarily as a reduced-angular-context self-supervised framework rather than as evidence for a single dominant architecture. Its central objective is to maintain effective denoising while limiting each sample to one masked target and $K-1$ randomly selected context gradients, rather than requiring all available directions simultaneously. Random subsets outperform sequential windows in ROI PSNR, indicating that changing the limited angular context across iterations provides useful diversity. Moderate input sizes can provide a practical compromise between denoising context, channel count, and computational cost, although the optimal $K$ is backbone dependent. FiLM conditioning is a promising but exploratory extension because deterministic acquisition metadata can be incorporated without weakening the blind-spot construction, but the present results show full-volume PSNR gains alongside ROI degradation. These findings identify the core contribution as coupling limited random angular context with target-channel masking, allowing DW-MRI denoisers to be trained without clean targets and instantiated with different backbones.
