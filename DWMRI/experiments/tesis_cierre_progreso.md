@@ -20,24 +20,24 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-11-29 (commit+push Tier 0 → main) |
+| Última actualización | 2026-11-29 (Evaluación 2: revisión paralela de tesis + código + propuesta) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | **Cerrar el paper publicable** (destino Tier 2; Tier 0/1 son prerrequisitos) |
+| Meta inmediata | **Corregir la medición (Tier 0b) antes de cualquier otro experimento**; después, cerrar el paper publicable (destino Tier 2) |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | Generadas (arquitecturas Paper Banana, paneles cualitativos D-Brain, fixels Stanford) |
-| Veredicto global | **Suficiente para graduarse**; falta limpieza + verificación. No listo aún para journal fuerte. |
+| Veredicto global | **Suficiente para graduarse con una condición nueva:** las columnas FA/MD de D-Brain son inválidas (bug de tabla de gradientes) y deben recalcularse antes de defender. No listo para journal fuerte. Ver Evaluación 2. |
 
 ## Próximo paso
 
 Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este documento completo.
 
-- **Tier 0 cerrado en local** salvo MD-S2S (ver "Hallazgos de verificación Tier 0"). El PDF recompila limpio (52 págs, sin `\todo`, sin refs indefinidas).
-- **Cambios Tier 0 en `main`** (commit+push 2026-11-29): manuscrito + PDF, regla `tesis-cierre-continuity`, skill `dwmri-tesis-progreso`, esta bitácora.
-- **Próxima acción sugerida:**
-  1. En Lightning AI: `pull` de `main` y re-evaluar/re-entrenar **MD-S2S** (diff de la normalización de métricas de imagen vs pipeline híbrido); actualizar la fila del paper solo si cambia.
-  2. Tier 1 (`mask_p`, variabilidad por semilla) también requiere GPU → Lightning.
-  3. En local sin GPU: redacción/figuras/consistencia del `.tex`.
+- **La Evaluación 2 (2026-11-29) cambió las prioridades.** La revisión de código encontró bugs de medición que invalidan todas las columnas FA/MD de D-Brain, la fila de MD-S2S, las filas "supervised" y la brecha secuencial vs RGS. **No correr Tier 1 ni MD-S2S en Lightning hasta cerrar Tier 0b**: los jobs heredarían los mismos bugs.
+- **Próxima acción sugerida (en orden):**
+  1. **Local, sin GPU (Tier 0b, parte A):** corregir la decodificación de la b-matrix en `src/utils/data.py:42-46`, el ROI del DTI, y unificar el stack DTI de todos los brazos; recalcular FA/MD/AD/RD desde los arrays exportados; añadir la fila *noisy input*; decidir solo-clip vs rescale declarado. Parche de layout de MD-S2S (`src/mds2s/run.py`). Arreglar la evaluación secuencial y las rutas/checkpoints de los jobs de inferencia.
+  2. **Commit + push `main`**, luego en **Lightning (Tier 0b, parte B):** re-inferir MD-S2S (receta en [`2026-11-29_review_code_mds2s.md`](../src/discussion/threads/2026-11-29_review_code_mds2s.md) §7), re-inferir Res-CNN-2D y Restormer-2D con `N_p=12`, re-correr (o quitar) las filas "supervised" con objetivos limpios, y exportar los arrays canónicos K16 y de Patch2Self.
+  3. **Manuscrito:** reescribir protocolo de evaluación y narrativa con los números corregidos (ver Evaluación 2 → impacto en el paper).
+  4. Después: Tier 1 corregido y la propuesta S²-Hybrid (Tier 2).
 
 ## Entorno y flujo de GPU (Lightning AI)
 
@@ -59,28 +59,92 @@ Referencia detallada: plan `tesis_dwmri_evaluacion` (ver "Registro de planes").
 
 ### Tier 0 — Mínimo para defender (barato, sin GPU pesada)
 - [x] 15 `\todo` eliminados/resueltos y `todonotes` quitado; PDF recompila limpio (52 págs, sin refs indefinidas). Los 3 `\todo` de figuras Stanford se convirtieron en prosa; se añadieron referencias en el cuerpo a `fig:stanford_2d3d` y `fig:stanford_fixels` (antes colgaban sin citar).
-- [x] MP-PCA verificado: la fila de `tab:main_comparison` coincide con `baselines/mppca/dbrain/metrics.json` (PSNR-ROI 28.44, FA-MAE 0.0898, MD-MAE 4650). El MD-MAE alto es coherente (preserva FA, sesga la magnitud de difusividad), estable en el barrido σ (4443–4666) y del mismo orden que el resto; no es artefacto de de-normalización. **No requiere re-correr.**
-- [~] MD-S2S auditado (ver "Hallazgos de verificación Tier 0"): la referencia y el layout del código son correctos, pero el PSNR-ROI (15.28 dB) está disociado de sus métricas tensoriales competitivas. **Requiere re-evaluación / re-run (GPU → Lightning AI); no se cierra con edición local.**
+- [ ] ⚠ **Reabierto (Evaluación 2).** MP-PCA: la imagen (PSNR-ROI 28.44) es válida, pero FA-MAE 0.0898 / MD-MAE 4650 salen de una ruta DTI desalineada (`mppca_run.py`: sin b0, `norm_params` corridos 6 volúmenes, gtab truncada) y además de la gtab corrupta. La conclusión del Tier 0 "no requiere re-correr" era incorrecta. Se recalcula en Tier 0b.
+- [~] MD-S2S: **corrección del diagnóstico del Tier 0.** Sí es un bug de layout: `src/mds2s/run.py` evalúa arrays `(Z,V,X,Y)` con utilidades que asumen `(X,Y,Z,V)`. Por esa ruta la GT perfecta da 31.3 dB y DRCNet cae de 26.89 a 16.54 dB. Se resuelve re-infiriendo con `--skip-train` tras parchear el layout (Tier 0b).
 - [x] Consistencia numérica confirmada: sin valores viejos (23.82/26.90/23.39/0.2499/0.2577/26.88/23.22); canónicos K16 (26.93/23.43/0.2238/0.2575) uniformes en tablas y narrativa; seeds 91021/91022, sin "seed 42".
 - [x] Pseudocódigo (`Algorithm~\ref{alg:sampling}`) de los modos RGS y secuencial añadido en Sampling Strategy Ablations.
 
 ### Hallazgos de verificación Tier 0
 
-- **MD-S2S (pendiente de re-run).** En `paper_metrics_summary.csv`, MD-S2S D-Brain (`num_volumes_60`, σ=0.1) tiene FA-MAE 0.2298 y MD-MAE 3449 (a la par de las redes y mejor FA que Patch2Self), pero PSNR 15.14 / PSNR-ROI 15.28 dB (probablemente por debajo del input ruidoso). El código (`src/mds2s/run.py`) usa como referencia la GT limpia normalizada en layout DWI-only alineado, así que **no es un desajuste de referencia/layout**. Causa probable: (a) subentrenamiento/tuning de MD-S2S (lr 1e-4) o (b) interacción de la métrica de imagen con `rescale_mode=per_volume` sobre la salida. Señal extra: con `num_volumes_24` las métricas tensoriales cambian de escala drásticamente (FA 0.0627, MD 811), lo que sugiere sensibilidad de escala en el pipeline de MD-S2S. Acción: (1) diff de la normalización de métricas de imagen MD-S2S vs pipeline híbrido; (2) re-evaluar (y si hace falta re-entrenar) MD-S2S en Lightning AI. Hasta entonces, el manuscrito ya cubre el riesgo con un hedge ("cannot be attributed to slice-wise processing alone"); evaluar si se refuerza tras el re-run.
+- **Superado por la Evaluación 2.** El diagnóstico de MD-S2S de esta sección ("no es un desajuste de referencia/layout") era incorrecto: la referencia sí es la GT correcta, pero las utilidades compartidas reciben el eje equivocado. La fila `num_volumes_24` es una corrida obsoleta (anterior al fix de de-normalización) y se descarta. Detalle en [`2026-11-29_review_code_mds2s.md`](../src/discussion/threads/2026-11-29_review_code_mds2s.md).
 
-### Tier 1 — Recomendado antes de defender (costo medio)
-- [ ] Sensibilidad a `mask_p` (justificar `p=0.3`) — checklist §2.5.
-- [ ] Variabilidad por semilla de los números principales — jobs `*_ncontext24_seed_91031/91041_infer` (§2.8).
+### Tier 0b — Corrección de la medición (bloqueante; nuevo en Evaluación 2)
+
+Parte A, local sin GPU:
+- [ ] Decodificar bien la b-matrix ExploreDTI `[bxx, 2bxy, 2bxz, byy, 2byz, bzz]` en `src/utils/data.py:42-46` (hoy toma `byy, 2byz, bzz` como dirección: error angular mediano ~42°, máx ~89°). Añadir test (número de condición < 10, MD de la GT en [1e-4, 5e-3] mm²/s).
+- [ ] ROI del DTI = `Ω_ROI^eval` (hoy cubre ~92% del volumen) y un único stack DTI para todos los brazos (b0 limpios, salida nativa, gtab completa). Unificar MP-PCA (`mppca_run.py`) y Patch2Self.
+- [ ] Recalcular FA/MD/AD/RD de **todas** las filas D-Brain desde los arrays exportados (main, sampling, K-sweep, 2D vs 3D, σ-sweep, FiLM) y reportar MD en mm²/s; quitar la nota "a.u.".
+- [ ] Añadir la fila *noisy input* a las tablas (σ=0.1: PSNR 17.83, SSIM 0.3125, PSNR-ROI 20.01, SSIM-ROI 0.380; FA-MAE con gtab correcta 0.0464).
+- [ ] Decidir el post-proceso de evaluación: solo-clip (lo que dice el paper) o rescale min–max por volumen declarado (hoy no declarado; aporta +4.06 dB de PSNR full y +0.75 dB de PSNR-ROI a DRCNet).
+- [ ] Parchear el layout de evaluación de MD-S2S (`src/mds2s/run.py`) y guardar el volumen nativo.
+- [ ] Arreglar la evaluación secuencial (`drcnet_hybrid_rgs/reconstruction.py:275-278` devuelve 15 de 60 volúmenes como input ruidoso).
+- [ ] Arreglar rutas de checkpoint de los jobs de inferencia y el fallback silencioso a red aleatoria (`utils/checkpoint.py`); sembrar el muestreo de contextos en inferencia; evitar colisiones de rutas (mask_p).
+- [ ] Hacer reproducible Plain-CNN-2D (`TypeError` con `orientation_info`).
+
+Parte B, Lightning (después de commit + push):
+- [ ] Re-inferir MD-S2S para σ ∈ {0.05, 0.10, 0.15, 0.20} con `--skip-train` (receta §7 del reporte MD-S2S).
+- [ ] Re-inferir Res-CNN-2D y Restormer-2D con `N_p=12` (hoy `N_p=5`; tiempos y speedup 4.7× están inflados).
+- [ ] Filas "supervised": re-entrenar con objetivos limpios o quitarlas (hoy entrenan contra el target ruidoso).
+- [ ] Exportar arrays de las corridas canónicas K16 y de Patch2Self para recalcular DTI.
+
+### Tier 1 — Recomendado antes de defender (costo medio; requiere Tier 0b)
+- [ ] Sensibilidad a `mask_p` (justificar `p=0.3`) — checklist §2.5. ⚠ Los jobs actuales colisionan de ruta y no re-entrenan (reusan el modelo `p=0.3`); necesitan una ruta de checkpoint por `mask_p`.
+- [ ] Variabilidad por semilla — ⚠ los jobs `*_ncontext24_seed_*_infer` apuntan a un checkpoint inexistente (evalúan una red aleatoria: 10–15 dB) y solo medirían varianza de inferencia. Usar ≥3 semillas de **entrenamiento**.
+- [ ] Pareto calidad–costo de inferencia con los barridos `N_c`/`N_p` ya corridos (sin GPU; `N_p=1` da 26.85 vs 26.93 dB, ~7× más barato).
+- [ ] Inferencia estricta (solo predicciones enmascaradas, `eq:strict-masked-inference`) sobre checkpoints existentes (solo inferencia).
 - [ ] (Opcional) Sensibilidad a `n_context` / `n_preds` — §2.6–2.7.
 
 ### Tier 2 — Para publicar en journal fuerte (costo alto, GPU)
 - [ ] Evaluación multi-sujeto (bloqueador #1 para MedIA).
-- [ ] Baseline neuronal reciente (Patch2Self2 / denoiser por difusión / supervisado DnCNN).
-- [ ] Atacar la degradación de FA (pérdida tensor-aware o estimador estricto `eq:strict-masked-inference`).
+- [ ] Baseline neuronal reciente (DDM2 / Patch2Self2 / denoiser por difusión). Citar prior art hoy ausente (DDM2, SSDLFT, Patch2Self2).
+- [ ] FA: re-medir primero (Tier 0b); con la gtab correcta DRCNet ya mejora sobre el input (0.0348 vs 0.0464) y MP-PCA queda en 0.0252. Después, pérdida Rician/SPD-aware o contexto con geometría.
 - [ ] Evaluación real cuantitativa (test-retest / adquisiciones repetidas).
 - [ ] Estadística formal (tests, intervalos de confianza).
+- [ ] **Línea de investigación nueva: S²-Hybrid** (ver Evaluación 2 → propuesta). MVP de 2 semanas con la variante SH-LOO como fallback.
 
 ## Registro de evaluaciones
+
+### Evaluación 2 — 2026-11-29 — Revisión paralela: tesis, código por modelo y propuesta geométrica
+
+**Contexto:** antes de ir a Lightning, el usuario pidió revisar en paralelo (7 subagentes, uno por frente) la tesis, el código de cada modelo (lectura + chequeos en CPU, sin modificar código) y proponer una línea nueva con topología/variedades/grupos de Lie orientada a reducir cómputo. Reemplaza las conclusiones de la Evaluación 1 sobre MP-PCA y MD-S2S.
+
+**Reportes (fuente; no se duplican aquí):**
+- Tesis, ideas y enfoque: [`2026-11-29_review_thesis_approach.md`](../src/discussion/threads/2026-11-29_review_thesis_approach.md)
+- DRCNet3D: [`2026-11-29_review_code_drcnet3d.md`](../src/discussion/threads/2026-11-29_review_code_drcnet3d.md)
+- Restormer3D y large: [`2026-11-29_review_code_restormer3d.md`](../src/discussion/threads/2026-11-29_review_code_restormer3d.md)
+- Backbones 2D: [`2026-11-29_review_code_2d_backbones.md`](../src/discussion/threads/2026-11-29_review_code_2d_backbones.md)
+- MD-S2S: [`2026-11-29_review_code_mds2s.md`](../src/discussion/threads/2026-11-29_review_code_mds2s.md)
+- P2S, MP-PCA y protocolo compartido: [`2026-11-29_review_code_baselines_eval.md`](../src/discussion/threads/2026-11-29_review_code_baselines_eval.md)
+- Propuesta geométrica: [`2026-11-29_proposal_geometric_dwmri.md`](../src/discussion/threads/2026-11-29_proposal_geometric_dwmri.md)
+
+**Lo que sí está bien (verificado numéricamente en CPU):** el núcleo de Hybrid RGS hace lo que dice el paper. El muestreo, la máscara `p=0.3` con ceros, la pérdida solo en vóxeles enmascarados y la J-invariancia en sitios supervisados pasan la prueba de perturbación en DRCNet3D, Restormer3D y los tres backbones 2D. Los conteos de parámetros coinciden (116,002; 0.174–0.182M; 2.103M; 14,241; 14,916; 148,867). Las métricas de imagen de MP-PCA, Patch2Self y los híbridos son comparables entre sí. Todos los tests existentes pasan.
+
+**Hallazgos críticos (afectan números del paper):**
+1. **Tabla de gradientes de D-Brain corrupta** (`src/utils/data.py:42-46`; encontrado por 4 subagentes por separado y verificado aquí). Los "bvecs" son `(byy, 2byz, bzz)` normalizados, no direcciones (cumplen \(y^2=4xz\)). **Todas las columnas FA/MD/AD/RD de D-Brain son inválidas**, así como el condicionamiento FiLM en D-Brain. Los MD "en miles" vienen de aquí; la nota "a.u." del paper es falsa. Con gtab correcta y ROI del paper: noisy FA-MAE 0.0464, DRCNet 0.0348, MP-PCA 0.0252.
+2. **ROI del DTI ≠ `Ω_ROI^eval`** (cubre ~92% del volumen). Con el protocolo actual el input ruidoso le gana en FA a todos los métodos.
+3. **MD-S2S evaluado en layout equivocado** (`(Z,V,X,Y)` en utilidades `(X,Y,Z,V)`). Sus 15.28 dB son artefacto (confianza ~95%). Re-inferencia sin re-entrenar.
+4. **MP-PCA con ruta DTI desalineada**; su FA 0.0898 no es comparable (con el protocolo de los demás: 0.2525 bajo la gtab rota).
+5. **Filas "supervised" no supervisadas:** DRCNet (`fit.py:163`) y Restormer (`fit.py:131`) entrenan contra el target ruidoso con pérdida en todo el volumen.
+6. **Evaluación secuencial contaminada:** 15 de 60 volúmenes vuelven como input ruidoso. La brecha real RGS vs secuencial es ~0.9 dB, no 3.33; "Spatial-Only supera a Sequential" se invierte.
+7. **Post-proceso no declarado:** rescale min–max por volumen antes de las métricas (+4.06 dB PSNR full, +0.75 dB PSNR-ROI en DRCNet).
+8. **2D con `N_p=5` y sin schedule progresivo:** tiempos y speedup 4.7× inflados (~2× real); la comparación Restormer-2D vs 3D no está controlada.
+
+**Hallazgos mayores:** inferencia sin semilla (FA-MAE varía 0.219–0.259 entre corridas idénticas); jobs de inferencia que cargan una red aleatoria sin aviso; ablación por objetivo con distinto número de pases de inferencia (192 vs 12–16); Restormer-large con batch 24/24/64 en una L4 (no T4); overlap de tiles = 1 deja inerte el peso gaussiano; Patch2Self corre DIPY `version=3` (no el método 2020 citado); FiLM overhead 3.9% (no 3.4%); Plain-CNN-2D no es reproducible con el código actual.
+
+**Tesis, ideas y enfoque:**
+- Sigue alcanzando para la tesis, con la condición de incluir la auditoría tensorial y una declaración honesta sobre FA.
+- La reducción de cómputo **no está demostrada**: `K=5→30` cambia poco el costo. El costo real es el ensamble de inferencia (11,520 pases por dataset) y el entrenamiento por sujeto. El candidato de eficiencia real es el backbone 2D ligero con inferencia recortada.
+- Novedad estrecha frente a prior art no citado (DDM2, SSDLFT, Patch2Self2). Lo defendible: contexto angular aleatorio re-muestreado como augmentation más blind spot solo en el target.
+- Venue hoy: MICCAI CDMRI workshop, ISBI, MCPR o revista aplicada. Tras Tier 2: MRM, NeuroImage o NMR in Biomedicine.
+
+**Propuesta geométrica (ranking por reducción de cómputo):**
+1. **S²-Hybrid:** blind spot sobre pares (vóxel, dirección) en \(\mathbb{R}^3\times S^2\), con codificación de q-space SO(3)-equivariante e invariante a permutaciones. Un solo modelo para cualquier `K`/`G`/protocolo, inferencia estrictamente J-invariante con particiones complementarias. Estimado: de 11,520 a ~8 pases por dataset (~230–500× menos FLOPs en D-Brain). Plan de 6 semanas, MVP de 2, ~25 GPU-h en T4.
+2. **SH-LOO:** armónicos esféricos leave-one-out como canales para los backbones diminutos (16–48× menos pases; fallback de bajo riesgo).
+3. **Cabeza/pérdida SPD** (Log-Euclídea / afín-invariante): cómputo neutro, ataca FA.
+4. **Integradores en grupos de Lie / Magnus** (profundidad continua): ganancia de cómputo ≤1.5×; valor teórico (vínculo con Bloch–Torrey).
+Prerrequisito: corregir la gtab (Tier 0b).
+
+**Impacto en el manuscrito:** reescribir *Normalization* y *Evaluation Metrics* (post-proceso, ROI del DTI, política de b0); reportar MD en mm²/s; añadir la fila *noisy input*; actualizar `tab:main_comparison`, `tab:sigma_sweep`, `tab:objective_controlled_ablation`, `tab:sampling_ablations` y `tab:3d_vs_2d`; revisar la narrativa de FA, MD-S2S (+11.65 dB), secuencial y supervised; citar el prior art faltante.
 
 ### Evaluación 1 — 2026-11-26 — Revisión integral del manuscrito
 
@@ -116,7 +180,8 @@ Referencia detallada: plan `tesis_dwmri_evaluacion` (ver "Registro de planes").
 
 | Fecha | Plan | Enfoque | Estado |
 | --- | --- | --- | --- |
-| 2026-11-26 | `tesis_dwmri_evaluacion` (`.cursor/plans/tesis_dwmri_evaluacion_92bdfcbd.plan.md`) | Evaluación inicial + hoja de ruta por tiers | Evaluación entregada; Tier 0 ejecutado (salvo MD-S2S) |
+| 2026-11-26 | `tesis_dwmri_evaluacion` (`.cursor/plans/tesis_dwmri_evaluacion_92bdfcbd.plan.md`) | Evaluación inicial + hoja de ruta por tiers | Evaluación entregada; Tier 0 ejecutado (MP-PCA reabierto en Evaluación 2) |
+| 2026-11-29 | `revision_paralela_y_propuesta` (`.cursor/plans/revision_paralela_y_propuesta_80cbd4ea.plan.md`) | 7 subagentes: tesis, código por modelo, propuesta geométrica | Completado; generó Tier 0b |
 
 ## Changelog
 
@@ -127,3 +192,4 @@ Referencia detallada: plan `tesis_dwmri_evaluacion` (ver "Registro de planes").
 | 2026-11-26 | **Tier 0 ejecutado (local, sin GPU):** 15 `\todo` resueltos + `todonotes` quitado (3 convertidos a prosa; 2 figuras Stanford ahora citadas); pseudocódigo RGS/secuencial (`alg:sampling`); consistencia numérica K16 confirmada; MP-PCA verificado (sin re-run). PDF recompila limpio (52 págs). **Pendiente:** re-run/re-eval de MD-S2S en Lightning AI. |
 | 2026-11-27 | Cierre de sesión: añadido bloque "Para retomar mañana" y estado de git (cambios Tier 0 sin commitear en `main`). Próximo paso: commit+push → re-run MD-S2S en Lightning. |
 | 2026-11-29 | Commit+push de Tier 0 a `main` (manuscrito limpio, bitácora, regla de continuidad, skill). Siguiente: re-run MD-S2S en Lightning AI. |
+| 2026-11-29 | **Evaluación 2** (7 subagentes en paralelo; 7 reportes en `src/discussion/threads/2026-11-29_*`). Bugs críticos de medición: gtab de D-Brain corrupta (FA/MD inválidos en todo el paper), ROI DTI incorrecto, layout de MD-S2S, ruta DTI de MP-PCA, "supervised" con target ruidoso, evaluación secuencial contaminada, rescale no declarado, 2D con `N_p=5`. Reabierto MP-PCA; corregido el diagnóstico de MD-S2S; nuevo **Tier 0b** (bloqueante). Propuesta S²-Hybrid registrada en Tier 2. |
