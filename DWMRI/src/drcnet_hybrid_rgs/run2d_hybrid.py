@@ -27,11 +27,13 @@ from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from utils import setup_logging
 from utils.data import DBrainDataLoader
 from utils.eval_protocol import (
-    apply_reconstruction_eval_protocol,
-    compute_roi_mask,
-    metrics_policy_dict,
+    canonical_metrics_policy,
+    evaluate_image_canonical,
+    legacy_rescale_flags,
+    primary_metrics,
+    save_image_metrics,
     save_run_manifest,
-    summarize_roi,
+    validate_image_eval_inputs,
 )
 from utils.experiment_runtime import (
     append_registry_line,
@@ -41,7 +43,6 @@ from utils.experiment_runtime import (
     hardware_info,
     now_utc_iso,
 )
-from utils.metrics import compute_metrics, save_metrics
 from utils.repro_seed import (
     configure_cudnn,
     log_runtime_env,
@@ -128,6 +129,11 @@ def main():
     original_xyzv_b0 = original_data[:tx, :ty, :tz, :take_volumes]
     noisy_data = noisy_data[:tx, :ty, :tz, settings.data.num_b0s : take_volumes]
     original_data = original_data[:tx, :ty, :tz, settings.data.num_b0s : take_volumes]
+    validate_image_eval_inputs(
+        original_data,
+        roi_threshold=getattr(settings.reconstruct, "metrics_roi_threshold", None),
+        n_volumes=take_volumes - int(settings.data.num_b0s),
+    )
 
     k = int(getattr(settings.data, "num_input_volumes", settings.model.in_channel))
     tc = int(getattr(settings.data, "target_channel", k - 1))
@@ -188,7 +194,7 @@ def main():
 
     wall_t0 = time.time()
     started = now_utc_iso()
-    metrics = metrics_roi = dti_metrics = None
+    metrics = metrics_roi = image_metrics = dti_metrics = None
     sec_per_epoch = None
     sec_per_volume = None
 
@@ -274,26 +280,22 @@ def main():
             )
         recon_xyzv = np.transpose(recon_vxyz, (1, 2, 3, 0))
         sec_per_volume = float(time.time() - infer_t0) / float(recon_xyzv.shape[-1])
-        # Native output, before the eval-protocol rescale (DTI must see S(g)/S0).
+        # Native output, before clip (DTI must see S(g)/S0).
         recon_xyzv_native = recon_xyzv
-        recon_xyzv = apply_reconstruction_eval_protocol(
-            recon_xyzv,
-            original_data,
-            rescale_to_01=bool(getattr(settings.reconstruct, "rescale_to_01", False)),
-            rescale_mode=str(
-                getattr(settings.reconstruct, "rescale_mode", "per_volume")
-            ),
-            clip_to_range=bool(getattr(settings.reconstruct, "clip_to_range", False)),
-        )
-        metrics = compute_metrics(original_data, recon_xyzv)
-        save_metrics(metrics, metrics_dir, filename="metrics.json")
         roi_thr = getattr(settings.reconstruct, "metrics_roi_threshold", 0.02)
-        roi_mask = compute_roi_mask(original_data, roi_thr)
-        if roi_mask is not None:
-            n_roi, roi_pct = summarize_roi(roi_mask)
-            logging.info("ROI mask for 2D DRCNet: %s voxels (%.1f%%)", n_roi, roi_pct)
-            metrics_roi = compute_metrics(original_data, recon_xyzv, mask=roi_mask)
-            save_metrics(metrics_roi, metrics_dir, filename="metrics_roi.json")
+        image_metrics = evaluate_image_canonical(
+            recon_xyzv_native,
+            original_data,
+            roi_threshold=roi_thr,
+            n_volumes=take_volumes - int(settings.data.num_b0s),
+        )
+        save_image_metrics(image_metrics, metrics_dir)
+        metrics, metrics_roi = primary_metrics(image_metrics)
+        logging.info(
+            "ROI mask for 2D DRCNet: %s voxels (%.1f%%)",
+            image_metrics["roi_voxels"],
+            image_metrics["roi_pct"],
+        )
         if getattr(settings.reconstruct, "compute_dti", True):
             try:
                 gtab = data_loader.load_gradient_table()
@@ -352,18 +354,10 @@ def main():
                 "n_preds": int(getattr(settings.reconstruct, "n_preds", 0)),
                 "dimensionality": "2d",
             },
-            metrics_policy=metrics_policy_dict(
+            metrics_policy=canonical_metrics_policy(
                 reference_name="clean_gt",
-                rescale_to_01=bool(
-                    getattr(settings.reconstruct, "rescale_to_01", False)
-                ),
-                rescale_mode=str(
-                    getattr(settings.reconstruct, "rescale_mode", "per_volume")
-                ),
-                clip_to_range=bool(
-                    getattr(settings.reconstruct, "clip_to_range", False)
-                ),
                 roi_threshold=roi_thr,
+                ignored_flags=legacy_rescale_flags(settings.reconstruct),
             ),
         )
 
@@ -417,6 +411,7 @@ def main():
         },
         "quality_metrics_full": metrics,
         "quality_metrics_roi": metrics_roi,
+        "image_metrics": image_metrics,
         "dti_metrics": dti_metrics,
         "hardware": hardware_info(device),
     }

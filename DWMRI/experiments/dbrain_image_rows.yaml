@@ -1,0 +1,52 @@
+# D-Brain rows whose image metrics can be computed on CPU now (image protocol v2).
+# The reference block (paths, crop, nb0, seed, ROI voxels) comes from dbrain_dti_rows.yaml.
+# Consumed by `python -m paper_eval.dbrain_image_rows`; paths are relative to DWMRI/.
+reference_inventory: experiments/dbrain_dti_rows.yaml
+
+rows:
+  - id: noisy_s005
+    label: Noisy input
+    sigma: 0.05
+    source: {kind: noisy_input}
+  - id: noisy_s010
+    label: Noisy input
+    sigma: 0.10
+    source: {kind: noisy_input}
+  - id: noisy_s015
+    label: Noisy input
+    sigma: 0.15
+    source: {kind: noisy_input}
+  - id: noisy_s020
+    label: Noisy input
+    sigma: 0.20
+    source: {kind: noisy_input}
+  - id: mppca_s005
+    label: MP-PCA sigma=0.05
+    sigma: 0.05
+    source:
+      kind: dwi01_npy
+      path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_050/denoised_native.npy
+  - id: mppca_s010
+    label: MP-PCA
+    sigma: 0.10
+    source:
+      kind: dwi01_npy
+      path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_100/denoised_native.npy
+  - id: mppca_s015
+    label: MP-PCA sigma=0.15
+    sigma: 0.15
+    source:
+      kind: dwi01_npy
+      path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_150/denoised_native.npy
+  - id: mppca_s020
+    label: MP-PCA sigma=0.20
+    sigma: 0.20
+    source:
+      kind: dwi01_npy
+      path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_200/denoised_native.npy
+  - id: p2s_s010
+    label: Patch2Self (DIPY OLS)
+    sigma: 0.10
+    source:
+      kind: nifti_fov01
+      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.1/backend_dipy_model_ols/denoised_patch2self.nii.gz

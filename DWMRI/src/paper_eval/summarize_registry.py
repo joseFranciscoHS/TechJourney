@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from paper_eval.dti_metrics import canonical_dti_fields
+from utils.eval_protocol import canonical_image_fields
 
 
 def _read_jsonl(path: Path) -> List[Dict[str, Any]]:
@@ -22,6 +23,7 @@ def _flatten(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for r in records:
         dti = canonical_dti_fields(r.get("dti_metrics"))
+        image = canonical_image_fields(r.get("image_metrics"), r.get("metrics_policy"))
         out.append(
             {
                 "dataset": r.get("dataset"),
@@ -44,6 +46,10 @@ def _flatten(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 "fa_mae": dti["fa_mae"],
                 "md_mae": dti["md_mae"],
                 "dti_protocol_version": dti["dti_protocol_version"],
+                "image_protocol_version": image["image_protocol_version"],
+                "image_postprocess": image["image_postprocess"],
+                "psnr_rescale": image["psnr_rescale"],
+                "psnr_roi_rescale": image["psnr_roi_rescale"],
             }
         )
     return out

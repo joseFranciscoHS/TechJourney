@@ -13,6 +13,7 @@ if str(_REPO_SRC) not in sys.path:
     sys.path.insert(0, str(_REPO_SRC))
 
 from paper_eval.dti_metrics import canonical_dti_fields  # noqa: E402
+from utils.eval_protocol import canonical_image_fields  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,12 @@ def _metric_rows(output_root: Path) -> list[dict[str, Any]]:
         config = (
             run_manifest.get("config", {}) if isinstance(run_manifest, dict) else {}
         )
+        image = canonical_image_fields(
+            _read_json(metrics_path.with_name("image_metrics.json")),
+            run_manifest.get("metrics_policy")
+            if isinstance(run_manifest, dict)
+            else None,
+        )
         rows.append(
             {
                 "metrics_relpath": rel,
@@ -111,6 +118,10 @@ def _metric_rows(output_root: Path) -> list[dict[str, Any]]:
                 "ad_mae": dti.get("ad_mae"),
                 "rd_mae": dti.get("rd_mae"),
                 "dti_protocol_version": dti.get("dti_protocol_version"),
+                "image_protocol_version": image["image_protocol_version"],
+                "image_postprocess": image["image_postprocess"],
+                "psnr_rescale": image["psnr_rescale"],
+                "psnr_roi_rescale": image["psnr_roi_rescale"],
             }
         )
     return rows

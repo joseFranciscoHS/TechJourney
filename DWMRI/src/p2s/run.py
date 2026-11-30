@@ -33,18 +33,15 @@ from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from utils import setup_logging
 from utils.data import DBrainDataLoader, StanfordDataLoader
 from utils.eval_protocol import (
-    apply_reconstruction_eval_protocol,
-    compute_roi_mask,
-    metrics_policy_dict,
+    apply_primary_postprocess,
+    canonical_metrics_policy,
+    evaluate_image_canonical,
+    legacy_rescale_flags,
+    primary_metrics,
+    save_image_metrics,
     save_run_manifest,
-    summarize_roi,
 )
-from utils.metrics import (
-    compute_metrics,
-    fully_compare_volumes,
-    save_metrics,
-    visualize_single_volume,
-)
+from utils.metrics import fully_compare_volumes, visualize_single_volume
 from utils.repro_seed import configure_cudnn, set_seed
 from utils.utils import load_config
 
@@ -419,92 +416,49 @@ def main(
         metrics_dir = os.path.join(settings.reconstruct.metrics_dir, subdir)
         os.makedirs(metrics_dir, exist_ok=True)
 
-        metrics_roi = None
         if original_data is not None:
             logging.info("Computing metrics against clean reference (dBrain)...")
-            ref_dwi = original_data[..., dwi_mask]
-            den_dwi = apply_reconstruction_eval_protocol(
-                den_dwi,
-                ref_dwi,
-                rescale_to_01=bool(
-                    getattr(settings.reconstruct, "rescale_to_01", True)
-                ),
-                rescale_mode=str(
-                    getattr(settings.reconstruct, "rescale_mode", "per_volume")
-                ),
-                clip_to_range=bool(
-                    getattr(settings.reconstruct, "clip_to_range", True)
-                ),
-            )
-
-            metrics = compute_metrics(ref_dwi, den_dwi)
-            logging.info(f"Metrics: {metrics}")
-            save_metrics(metrics, metrics_dir, filename="metrics.json")
-
-            roi_threshold = getattr(settings.reconstruct, "metrics_roi_threshold", None)
-            roi_mask_3d = compute_roi_mask(ref_dwi, roi_threshold)
-            if roi_mask_3d is not None:
-                n_roi, roi_pct = summarize_roi(roi_mask_3d)
-                logging.info(
-                    f"ROI mask: original > {roi_threshold}, "
-                    f"{n_roi} voxels ({roi_pct:.1f}%)"
-                )
-                metrics_roi = compute_metrics(ref_dwi, den_dwi, mask=roi_mask_3d)
-                logging.info(f"Metrics (ROI, brain/tissue only): {metrics_roi}")
-                save_metrics(metrics_roi, metrics_dir, filename="metrics_roi.json")
+            reference_dwi = original_data[..., dwi_mask]
+            reference_name = "clean_gt"
         else:
             logging.info(
                 "No clean reference available (Stanford self-supervised). "
                 "Computing proxy metrics vs noisy input."
             )
-            noisy_dwi = noisy_data[..., dwi_mask]
-            den_dwi = apply_reconstruction_eval_protocol(
-                den_dwi,
-                noisy_dwi,
-                rescale_to_01=bool(
-                    getattr(settings.reconstruct, "rescale_to_01", True)
-                ),
-                rescale_mode=str(
-                    getattr(settings.reconstruct, "rescale_mode", "per_volume")
-                ),
-                clip_to_range=bool(
-                    getattr(settings.reconstruct, "clip_to_range", True)
-                ),
-            )
-            metrics = compute_metrics(noisy_dwi, den_dwi)
-            logging.info(f"Metrics: {metrics}")
-            save_metrics(metrics, metrics_dir, filename="metrics.json")
-
-            roi_threshold = getattr(settings.reconstruct, "metrics_roi_threshold", None)
-            roi_mask_3d = compute_roi_mask(noisy_dwi, roi_threshold)
-            if roi_mask_3d is not None:
-                n_roi, roi_pct = summarize_roi(roi_mask_3d)
-                logging.info(
-                    f"ROI mask: original > {roi_threshold}, "
-                    f"{n_roi} voxels ({roi_pct:.1f}%)"
-                )
-                metrics_roi = compute_metrics(noisy_dwi, den_dwi, mask=roi_mask_3d)
-                logging.info(f"Metrics (ROI, brain/tissue only): {metrics_roi}")
-                save_metrics(metrics_roi, metrics_dir, filename="metrics_roi.json")
+            reference_dwi = noisy_data[..., dwi_mask]
+            reference_name = "self_reference_noisy"
+        roi_threshold = getattr(settings.reconstruct, "metrics_roi_threshold", None)
+        # TODO: tech debt — P2S in-run image metrics use the full Z=97 FOV; paper rows take P2S from paper_eval.dbrain_image_rows (crop 96)
+        image_metrics = evaluate_image_canonical(
+            den_dwi_native,
+            reference_dwi,
+            roi_threshold=roi_threshold,
+            n_volumes=int(dwi_mask.sum()),
+        )
+        save_image_metrics(image_metrics, metrics_dir)
+        metrics, metrics_roi = primary_metrics(image_metrics)
+        logging.info("Metrics (full image, clip): %s", metrics)
+        logging.info(
+            "ROI mask: original > %s, %s voxels (%.1f%%)",
+            roi_threshold,
+            image_metrics["roi_voxels"],
+            image_metrics["roi_pct"],
+        )
+        logging.info("Metrics (ROI, clip): %s", metrics_roi)
+        den_dwi = apply_primary_postprocess(den_dwi_native)
 
         if wandb_run is not None:
-            if original_data is not None:
-                wandb.log(
-                    {
-                        "reconstruct/metrics_mse": metrics["mse"],
-                        "reconstruct/metrics_ssim": metrics["ssim"],
-                        "reconstruct/metrics_psnr": metrics["psnr"],
-                    }
-                )
-                if metrics_roi is not None:
-                    wandb.log(
-                        {
-                            "reconstruct/metrics_roi_mse": metrics_roi["mse"],
-                            "reconstruct/metrics_roi_ssim": metrics_roi["ssim"],
-                            "reconstruct/metrics_roi_psnr": metrics_roi["psnr"],
-                        }
-                    )
-            else:
+            wandb.log(
+                {
+                    "reconstruct/metrics_mse": metrics["mse"],
+                    "reconstruct/metrics_ssim": metrics["ssim"],
+                    "reconstruct/metrics_psnr": metrics["psnr"],
+                    "reconstruct/metrics_roi_mse": metrics_roi["mse"],
+                    "reconstruct/metrics_roi_ssim": metrics_roi["ssim"],
+                    "reconstruct/metrics_roi_psnr": metrics_roi["psnr"],
+                }
+            )
+            if original_data is None:
                 wandb.log({"reconstruct/no_reference_metrics": True})
 
         if getattr(settings.reconstruct, "compute_dti", True) and dataset == "dbrain":
@@ -559,16 +513,10 @@ def main(
                 },
                 metrics_dir,
             )
-        metrics_policy = metrics_policy_dict(
-            reference_name="clean_gt"
-            if original_data is not None
-            else "self_reference_noisy",
-            rescale_to_01=bool(getattr(settings.reconstruct, "rescale_to_01", True)),
-            rescale_mode=str(
-                getattr(settings.reconstruct, "rescale_mode", "per_volume")
-            ),
-            clip_to_range=bool(getattr(settings.reconstruct, "clip_to_range", True)),
-            roi_threshold=getattr(settings.reconstruct, "metrics_roi_threshold", None),
+        metrics_policy = canonical_metrics_policy(
+            reference_name=reference_name,
+            roi_threshold=roi_threshold,
+            ignored_flags=legacy_rescale_flags(settings.reconstruct),
         )
         save_run_manifest(
             out_dir=metrics_dir,

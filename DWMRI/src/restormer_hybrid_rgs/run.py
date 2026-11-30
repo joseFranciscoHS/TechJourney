@@ -27,11 +27,14 @@ from utils.data import (
     compute_brain_mask,
 )
 from utils.eval_protocol import (
-    apply_reconstruction_eval_protocol,
-    compute_roi_mask,
-    metrics_policy_dict,
+    apply_primary_postprocess,
+    canonical_metrics_policy,
+    evaluate_image_canonical,
+    legacy_rescale_flags,
+    primary_metrics,
+    save_image_metrics,
     save_run_manifest,
-    summarize_roi,
+    validate_image_eval_inputs,
 )
 from utils.experiment_runtime import (
     append_registry_line,
@@ -42,12 +45,7 @@ from utils.experiment_runtime import (
     losses_dir_from_train_checkpoint_dir,
     now_utc_iso,
 )
-from utils.metrics import (
-    compute_metrics,
-    fully_compare_volumes,
-    save_metrics,
-    visualize_single_volume,
-)
+from utils.metrics import fully_compare_volumes, visualize_single_volume
 from utils.multi_gpu import create_multi_gpu_config_from_dict, setup_multi_gpu
 from utils.repro_seed import (
     configure_cudnn,
@@ -388,6 +386,7 @@ def main(
     sec_per_volume = None
     metrics = None
     metrics_roi = None
+    image_metrics = None
     dti_metrics = None
     n_params = None
     run_status = "success"
@@ -455,6 +454,14 @@ def main(
         original_data = original_data[
             :tx, :ty, :tz, settings.data.num_b0s : take_volumes
         ]
+        if reconstruct:
+            validate_image_eval_inputs(
+                original_data,
+                roi_threshold=getattr(
+                    settings.reconstruct, "metrics_roi_threshold", None
+                ),
+                n_volumes=take_volumes - int(settings.data.num_b0s),
+            )
         logging.info(f"Noisy data shape: {noisy_data.shape}")
         logging.info(
             f"Data type: {noisy_data.dtype}, Min: {noisy_data.min():.4f}, Max: {noisy_data.max():.4f}, Mean: {noisy_data.mean():.4f}"
@@ -823,23 +830,8 @@ def main(
                     reconstructed_dwis = reconstructed_dwis.astype(np.float64) - shift
                     reconstructed_dwis = np.clip(reconstructed_dwis, 0, 1)
 
-            # Native (pre-eval-protocol) reconstruction, captured for the denoised
-            # NIfTI/.npy export (correctness rule 2: per-volume rescale below would
-            # distort each volume's S(g)/S0 and corrupt downstream CSD peaks).
+            # Native output, before clip. Per-volume rescale would distort S(g)/S0.
             reconstructed_dwis_native = reconstructed_dwis
-
-            rescale_to_01 = bool(getattr(settings.reconstruct, "rescale_to_01", False))
-            rescale_mode = str(
-                getattr(settings.reconstruct, "rescale_mode", "per_volume")
-            )
-            clip_to_range = bool(getattr(settings.reconstruct, "clip_to_range", False))
-            reconstructed_dwis = apply_reconstruction_eval_protocol(
-                reconstructed_dwis,
-                original_data,
-                rescale_to_01=rescale_to_01,
-                rescale_mode=rescale_mode,
-                clip_to_range=clip_to_range,
-            )
 
             metrics_dir = os.path.join(
                 settings.reconstruct.metrics_dir,
@@ -849,12 +841,35 @@ def main(
             )
             os.makedirs(metrics_dir, exist_ok=True)
 
-            metrics = compute_metrics(
-                original_data,
-                reconstructed_dwis,
+            # Export before metrics so a metric failure cannot drop a finished inference.
+            maybe_export_denoised(
+                settings,
+                dataset,
+                job_id or "restormer3d",
+                reconstructed_dwis_native,
+                original_xyzv_b0,
+                data_loader,
+                take_volumes,
             )
-            logging.info(f"Metrics (full image): {metrics}")
-            save_metrics(metrics, metrics_dir)
+
+            roi_threshold = getattr(settings.reconstruct, "metrics_roi_threshold", None)
+            image_metrics = evaluate_image_canonical(
+                reconstructed_dwis_native,
+                original_data,
+                roi_threshold=roi_threshold,
+                n_volumes=take_volumes - int(settings.data.num_b0s),
+            )
+            save_image_metrics(image_metrics, metrics_dir)
+            metrics, metrics_roi = primary_metrics(image_metrics)
+            logging.info("Metrics (full image, clip): %s", metrics)
+            logging.info(
+                "ROI mask: original > %s, %s voxels (%.1f%%)",
+                roi_threshold,
+                f"{image_metrics['roi_voxels']:,}",
+                image_metrics["roi_pct"],
+            )
+            logging.info("Metrics (ROI, clip): %s", metrics_roi)
+            reconstructed_dwis = apply_primary_postprocess(reconstructed_dwis_native)
 
             if wandb_run is not None:
                 wandb.log(
@@ -862,30 +877,11 @@ def main(
                         "reconstruct/metrics_mse": metrics["mse"],
                         "reconstruct/metrics_ssim": metrics["ssim"],
                         "reconstruct/metrics_psnr": metrics["psnr"],
+                        "reconstruct/metrics_roi_mse": metrics_roi["mse"],
+                        "reconstruct/metrics_roi_ssim": metrics_roi["ssim"],
+                        "reconstruct/metrics_roi_psnr": metrics_roi["psnr"],
                     }
                 )
-
-            roi_threshold = getattr(settings.reconstruct, "metrics_roi_threshold", None)
-            roi_mask = compute_roi_mask(original_data, roi_threshold)
-            if roi_mask is not None:
-                n_roi, roi_pct = summarize_roi(roi_mask)
-                logging.info(
-                    f"ROI mask: original > {roi_threshold}, {n_roi:,} voxels ({roi_pct:.1f}%)"
-                )
-                metrics_roi = compute_metrics(
-                    original_data, reconstructed_dwis, mask=roi_mask
-                )
-                logging.info(f"Metrics (ROI, brain/tissue only): {metrics_roi}")
-                save_metrics(metrics_roi, metrics_dir, filename="metrics_roi.json")
-
-                if wandb_run is not None:
-                    wandb.log(
-                        {
-                            "reconstruct/metrics_roi_mse": metrics_roi["mse"],
-                            "reconstruct/metrics_roi_ssim": metrics_roi["ssim"],
-                            "reconstruct/metrics_roi_psnr": metrics_roi["psnr"],
-                        }
-                    )
 
             if original_xyzv_b0 is not None and getattr(
                 settings.reconstruct, "compute_dti", True
@@ -933,26 +929,12 @@ def main(
                 }
                 save_dti_metrics(dti_metrics, metrics_dir)
 
-            # Optional denoised array export for downstream CSD fixel study
-            # (no-op unless reconstruct.save_denoised_{npy,nifti} is set).
-            maybe_export_denoised(
-                settings,
-                dataset,
-                job_id or "restormer3d",
-                reconstructed_dwis_native,
-                original_xyzv_b0,
-                data_loader,
-                take_volumes,
-            )
-
-            policy = metrics_policy_dict(
+            policy = canonical_metrics_policy(
                 reference_name="clean_gt"
                 if dataset == "dbrain"
                 else "self_reference_noisy",
-                rescale_to_01=rescale_to_01,
-                rescale_mode=rescale_mode,
-                clip_to_range=clip_to_range,
                 roi_threshold=roi_threshold,
+                ignored_flags=legacy_rescale_flags(settings.reconstruct),
             )
             save_run_manifest(
                 out_dir=metrics_dir,
@@ -1118,6 +1100,7 @@ def main(
             },
             "quality_metrics_full": metrics,
             "quality_metrics_roi": metrics_roi,
+            "image_metrics": image_metrics,
             "dti_metrics": dti_metrics,
             "hardware": hardware_info(
                 settings.reconstruct.device if reconstruct else settings.train.device

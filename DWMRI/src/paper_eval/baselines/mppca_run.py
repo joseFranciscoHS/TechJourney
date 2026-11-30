@@ -11,13 +11,13 @@ from paper_eval.dti_metrics import (
     save_dti_metrics,
 )
 from utils.eval_protocol import (
-    apply_reconstruction_eval_protocol,
-    compute_roi_mask,
-    metrics_policy_dict,
+    apply_primary_postprocess,
+    canonical_metrics_policy,
+    evaluate_image_canonical,
+    primary_metrics,
+    save_image_metrics,
     save_run_manifest,
-    summarize_roi,
 )
-from utils.metrics import compute_metrics, save_metrics
 
 logging.basicConfig(level=logging.INFO)
 
@@ -66,27 +66,29 @@ def run_mppca(
     denoised_native, sigma = mppca(
         noisy_xyzv, patch_radius=patch_radius, return_sigma=True
     )
-    denoised = apply_reconstruction_eval_protocol(
+    denoised_native = np.asarray(denoised_native, dtype=np.float32)
+    os.makedirs(out_dir, exist_ok=True)
+    np.save(os.path.join(out_dir, "denoised_native.npy"), denoised_native)
+    np.save(os.path.join(out_dir, "sigma.npy"), sigma)
+    image_metrics = evaluate_image_canonical(
         denoised_native,
         gt_xyzv,
-        rescale_to_01=rescale_to_01,
-        rescale_mode=rescale_mode,
-        clip_to_range=clip_to_range,
+        roi_threshold=metrics_roi_threshold,
+        n_volumes=nv,
     )
-    os.makedirs(out_dir, exist_ok=True)
+    save_image_metrics(image_metrics, out_dir)
+    _metrics, _metrics_roi = primary_metrics(image_metrics)
+    logging.info(
+        "MP-PCA ROI mask: %s voxels (%.1f%%); clip PSNR %.4f / PSNR-ROI %.4f",
+        image_metrics["roi_voxels"],
+        image_metrics["roi_pct"],
+        _metrics["psnr"],
+        _metrics_roi["psnr"],
+    )
+    # denoised.npy is the primary (clip) array. rescale_* arguments are recorded
+    # and ignored: image protocol v2 always reports clip and rescale_per_volume.
+    denoised = apply_primary_postprocess(denoised_native)
     np.save(os.path.join(out_dir, "denoised.npy"), denoised)
-    np.save(
-        os.path.join(out_dir, "denoised_native.npy"), denoised_native.astype(np.float32)
-    )
-    np.save(os.path.join(out_dir, "sigma.npy"), sigma)
-    metrics = compute_metrics(gt_xyzv, denoised)
-    save_metrics(metrics, out_dir, filename="metrics.json")
-    roi_mask = compute_roi_mask(gt_xyzv, metrics_roi_threshold)
-    if roi_mask is not None:
-        n_roi, roi_pct = summarize_roi(roi_mask)
-        logging.info("MP-PCA ROI mask: %s voxels (%.1f%%)", n_roi, roi_pct)
-        metrics_roi = compute_metrics(gt_xyzv, denoised, mask=roi_mask)
-        save_metrics(metrics_roi, out_dir, filename="metrics_roi.json")
 
     if bvecs_path and nb0 is not None and norm_params is not None:
         bvals, bvecs = bvals_bvecs_truncated_from_dbrain_matrix(
@@ -133,12 +135,14 @@ def run_mppca(
             "backend": "dipy_localpca",
             "patch_radius": int(patch_radius),
         },
-        metrics_policy=metrics_policy_dict(
+        metrics_policy=canonical_metrics_policy(
             reference_name="clean_gt",
-            rescale_to_01=rescale_to_01,
-            rescale_mode=rescale_mode,
-            clip_to_range=clip_to_range,
             roi_threshold=metrics_roi_threshold,
+            ignored_flags={
+                "rescale_to_01": rescale_to_01,
+                "rescale_mode": rescale_mode,
+                "clip_to_range": clip_to_range,
+            },
         ),
     )
 
