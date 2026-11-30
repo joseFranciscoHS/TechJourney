@@ -128,14 +128,9 @@ fi
 if [[ "$RUN_MDS2S" == "1" ]]; then
   export MDS2S_SAVE_VOLUME_DIR="$ARRAYS_ROOT/mds2s"
   mkdir -p "$MDS2S_SAVE_VOLUME_DIR"
-  # mds2s.run resolves best_loss_checkpoint.pth from its config path layout
-  # (src/mds2s/checkpoints/... or PAPER output-root copies). Optional override:
-  # copy/symlink MDS2S_CKPT into that resolved path before running.
-  if [[ -f "$MDS2S_CKPT" ]]; then
-    echo "MDS2S_CKPT=$MDS2S_CKPT (ensure runner path resolves to this file)"
-  fi
   python -m mds2s.run \
     --dataset dbrain --skip-train --device cpu --no-wandb --no-images \
+    --seed 91021 --reproducible true --checkpoint "$MDS2S_CKPT" \
     --noise-sigma 0.1 \
     2>&1 | tee "$RERUN_OUT/runs/export_mds2s.log"
 fi

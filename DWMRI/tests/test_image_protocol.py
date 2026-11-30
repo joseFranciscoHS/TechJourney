@@ -164,9 +164,9 @@ PRODUCERS = (
     "src/restormer_hybrid_rgs/run2d_hybrid.py",
     "src/p2s/run.py",
     "src/paper_eval/baselines/mppca_run.py",
+    "src/mds2s/run.py",
 )
 ALLOWED_LEGACY = {
-    "src/mds2s/run.py": "MD-S2S layout patch (next Tier 0b item)",
     "src/paper_eval/cascade_mppca.py": "DL->MP-PCA cascade study, not a D-Brain table row",
 }
 

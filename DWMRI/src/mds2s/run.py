@@ -6,6 +6,14 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, TensorDataset
 
+from mds2s.evaluation import (
+    MC_DROPOUT_SUBDIR,
+    eval_crop,
+    export_mds2s_arm,
+    resolve_reconstruct_checkpoint,
+    xyzv_to_zvxy,
+    zvxy_to_xyzv,
+)
 from mds2s.fit import fit_model
 from mds2s.model import Self2self
 from mds2s.reconstruction import reconstruct_dwis
@@ -14,19 +22,16 @@ from utils import setup_logging
 from utils.checkpoint import load_checkpoint
 from utils.data import DBrainDataLoader, StanfordDataLoader
 from utils.eval_protocol import (
-    apply_reconstruction_eval_protocol,
-    compute_roi_mask,
-    metrics_policy_dict,
+    apply_primary_postprocess,
+    canonical_metrics_policy,
+    evaluate_image_canonical,
+    legacy_rescale_flags,
+    primary_metrics,
+    save_image_metrics,
     save_run_manifest,
-    summarize_roi,
 )
 from utils.experiment_runtime import losses_dir_from_train_checkpoint_dir
-from utils.metrics import (
-    compute_metrics,
-    fully_compare_volumes,
-    save_metrics,
-    visualize_single_volume,
-)
+from utils.metrics import fully_compare_volumes, visualize_single_volume
 from utils.repro_seed import configure_cudnn, set_seed
 from utils.utils import load_config
 
@@ -60,6 +65,8 @@ def main(
     device_override: str | None = None,
     num_epochs_override: int | None = None,
     noise_sigma_override: float | None = None,
+    checkpoint_override: str | None = None,
+    mc_dropout_override: bool | None = None,
 ):
     # Setup logging
     log_file = setup_logging(log_level=logging.INFO)
@@ -122,6 +129,11 @@ def main(
         settings.reconstruct.device = resolved_device
     if num_epochs_override is not None:
         settings.train.num_epochs = int(num_epochs_override)
+    mc_dropout = bool(
+        mc_dropout_override
+        if mc_dropout_override is not None
+        else getattr(settings.reconstruct, "mc_dropout", False)
+    )
 
     if wandb is None:
         use_wandb = False
@@ -268,8 +280,8 @@ def main(
 
         if reconstruct:
             logging.info("Reconstructing DWIs...")
-            best_loss_checkpoint = os.path.join(
-                checkpoint_dir, "best_loss_checkpoint.pth"
+            checkpoint_path = resolve_reconstruct_checkpoint(
+                checkpoint_dir, checkpoint_override
             )
             del model
             reconstruct_model = Self2self(
@@ -280,7 +292,7 @@ def main(
             reconstruct_model, _, _, _, _, _ = load_checkpoint(
                 model=reconstruct_model,
                 optimizer=optimizer,
-                filename=best_loss_checkpoint,
+                filename=checkpoint_path,
                 device=settings.reconstruct.device,
             )
             reconstruct_loader = DataLoader(train_set, batch_size=1, shuffle=False)
@@ -291,6 +303,7 @@ def main(
                 data_shape=x_train.shape,
                 mask_p=settings.reconstruct.mask_p,
                 n_preds=settings.reconstruct.n_preds,
+                mc_dropout=mc_dropout,
             )
             logging.info(f"Reconstructed DWIs shape: {reconstructed_dwis.shape}")
             logging.info(
@@ -299,158 +312,108 @@ def main(
                 f"mean: {reconstructed_dwis.mean():.4f}"
             )
             logging.info(f"Reconstructed DWIs dtype: {reconstructed_dwis.dtype}")
-            # (Z, V, X, Y), before the eval protocol. DTI transposes this copy.
-            reconstructed_native_zvxy = reconstructed_dwis
-            reconstructed_dwis = apply_reconstruction_eval_protocol(
-                reconstructed_dwis,
-                original_data,
-                rescale_to_01=bool(
-                    getattr(settings.reconstruct, "rescale_to_01", True)
-                ),
-                rescale_mode=str(
-                    getattr(settings.reconstruct, "rescale_mode", "per_volume")
-                ),
-                clip_to_range=bool(
-                    getattr(settings.reconstruct, "clip_to_range", True)
-                ),
+            nb0 = int(settings.data.num_b0s)
+            n_dwi = int(settings.data.num_volumes)
+            crop = eval_crop(settings.data)
+            # TODO: tech debt — MD-S2S trains and reconstructs on Z=97; eval crops to take_z after reconstruction (per-slice 2D model, so slices 0..95 are unaffected)
+            recon_native_xyzv = zvxy_to_xyzv(
+                reconstructed_dwis, n_volumes=n_dwi, crop=crop
+            )
+            ref_xyzv = zvxy_to_xyzv(original_data, n_volumes=n_dwi, crop=crop)
+            noisy_xyzv = zvxy_to_xyzv(noisy_data, n_volumes=n_dwi, crop=crop)
+            tx, ty, tz = crop
+            gt_full01_xyzv = (
+                None if gt_xyzv_for_dti is None else gt_xyzv_for_dti[:tx, :ty, :tz]
+            )
+            logging.info(
+                "MD-S2S eval layout (X, Y, Z, V) shape=%s crop=%s",
+                recon_native_xyzv.shape,
+                tuple(recon_native_xyzv.shape[:3]),
             )
 
-            # Persist full 4D volume for paper qualitative panels / FA-MD maps.
-            # MDS2S reconstructs DWI-only in (Z, V, X, Y) normalized space; assemble
-            # physical-intensity [b0s + DWIs] to match hybrid/baseline export layout.
-            _vol_dir = os.environ.get("MDS2S_SAVE_VOLUME_DIR", "").strip()
-            if _vol_dir:
-                os.makedirs(_vol_dir, exist_ok=True)
-                _raw = np.asarray(reconstructed_dwis)
-                _raw_path = os.path.join(_vol_dir, "denoised_mds2s_raw.npy")
-                np.save(_raw_path, _raw.astype(np.float32))
-                logging.info(
-                    "Saved MDS2S raw volume %s shape=%s", _raw_path, _raw.shape
+            run_leaf = os.path.join(
+                f"bvalue_{settings.data.bvalue}",
+                f"num_volumes_{n_dwi}",
+                f"noise_sigma_{settings.data.noise_sigma}",
+                f"learning_rate_{settings.train.learning_rate}",
+            )
+            metrics_dir = os.path.join(settings.reconstruct.metrics_dir, run_leaf)
+            if mc_dropout:
+                metrics_dir = os.path.join(metrics_dir, MC_DROPOUT_SUBDIR)
+            os.makedirs(metrics_dir, exist_ok=True)
+
+            vol_dir = os.environ.get("MDS2S_SAVE_VOLUME_DIR", "").strip()
+            gtab = data_loader.load_gradient_table()
+            if vol_dir and gt_full01_xyzv is not None:
+                affine = getattr(data_loader, "affine_", None)
+                if affine is None:
+                    logging.warning(
+                        "MD-S2S export: no affine available; using 1.4mm identity"
+                    )
+                    affine = np.eye(4, dtype=np.float64)
+                    affine[0, 0] = affine[1, 1] = affine[2, 2] = 1.4
+                export_mds2s_arm(
+                    vol_dir,
+                    recon_native_xyzv,
+                    gt_full01_xyzv,
+                    getattr(data_loader, "norm_params_", None),
+                    gtab.bvals,
+                    gtab.bvecs,
+                    nb0=nb0,
+                    affine=affine,
                 )
-                try:
-                    from paper_eval.export_denoised import save_arm
-                    from utils.data import invert_normalization
+            elif vol_dir:
+                logging.warning(
+                    "MDS2S_SAVE_VOLUME_DIR ignored: no clean GT b0s for %s",
+                    dataset,
+                )
 
-                    nb0 = int(settings.data.num_b0s)
-                    n_dwi = int(settings.data.num_volumes)
-                    take_volumes = nb0 + n_dwi
-                    if _raw.ndim == 4 and _raw.shape[1] == n_dwi:
-                        dwi_01 = np.transpose(_raw, (2, 3, 0, 1)).astype(np.float64)
-                    elif _raw.ndim == 4 and _raw.shape[-1] == n_dwi:
-                        dwi_01 = _raw.astype(np.float64)
-                    else:
-                        raise ValueError(
-                            f"unexpected MDS2S reconstruct shape {_raw.shape}"
-                        )
-                    # Prefer live loader GT (normalized) for b0s + norm params.
-                    src_full = (
-                        original_from_loader
-                        if original_from_loader is not None
-                        else None
-                    )
-                    if src_full is None or src_full.shape[-1] < take_volumes:
-                        raise RuntimeError(
-                            "missing full normalized volume for b0 assemble"
-                        )
-                    # Crop Z to match reconstruct if needed (shared take_z vs raw Z).
-                    if dwi_01.shape[2] != src_full.shape[2]:
-                        z = min(dwi_01.shape[2], src_full.shape[2])
-                        dwi_01 = dwi_01[:, :, :z, :]
-                        src_full = src_full[:, :, :z, :]
-                    norm_params = getattr(data_loader, "norm_params_", None)
-                    if norm_params is None:
-                        raise RuntimeError("data_loader.norm_params_ missing")
-                    b0_phys = invert_normalization(
-                        src_full[..., :nb0].astype(np.float64), norm_params[:nb0]
-                    )
-                    dwi_phys = invert_normalization(
-                        dwi_01, norm_params[nb0:take_volumes]
-                    )
-                    vol_4d = np.concatenate([b0_phys, dwi_phys], axis=-1).astype(
-                        np.float32
-                    )
-                    gtab = data_loader.load_gradient_table()
-                    bvals = np.asarray(gtab.bvals)[:take_volumes]
-                    bvecs = np.asarray(gtab.bvecs)[:take_volumes]
-                    affine = getattr(data_loader, "affine_", None)
-                    if affine is None:
-                        affine = np.eye(4, dtype=np.float64)
-                        affine[0, 0] = affine[1, 1] = affine[2, 2] = 1.4
-                    save_arm(_vol_dir, "mds2s", vol_4d, affine, bvals, bvecs, nb0)
-                    logging.info(
-                        "Saved MDS2S paper volume via save_arm shape=%s", vol_4d.shape
-                    )
-                except Exception as exc:
-                    logging.exception("MDS2S paper volume assemble failed: %s", exc)
-
-            # Full-image metrics (background voxels can dominate and worsen PSNR/SSIM)
-            metrics = compute_metrics(original_data, reconstructed_dwis)
-            logging.info(f"Metrics: {metrics}")
-            # ROI metrics: only over voxels where original > threshold (excludes air/background)
             roi_threshold = getattr(settings.reconstruct, "metrics_roi_threshold", None)
-            roi_mask = compute_roi_mask(original_data, roi_threshold)
-            if roi_mask is not None:
-                n_roi, roi_pct = summarize_roi(roi_mask)
-                logging.info(
-                    f"ROI mask: original > {roi_threshold}, {n_roi} voxels ({roi_pct:.1f}%)"
-                )
-                metrics_roi = compute_metrics(
-                    original_data, reconstructed_dwis, mask=roi_mask
-                )
-                logging.info(f"Metrics (ROI, brain/tissue only): {metrics_roi}")
-            else:
-                metrics_roi = None
-            # Log metrics to wandb
+            image_metrics = evaluate_image_canonical(
+                recon_native_xyzv,
+                ref_xyzv,
+                roi_threshold=roi_threshold,
+                n_volumes=n_dwi,
+            )
+            save_image_metrics(image_metrics, metrics_dir)
+            metrics, metrics_roi = primary_metrics(image_metrics)
+            logging.info("Metrics (full image, clip): %s", metrics)
+            logging.info(
+                "ROI mask: original > %s, %s voxels (%.1f%%)",
+                roi_threshold,
+                f"{image_metrics['roi_voxels']:,}",
+                image_metrics["roi_pct"],
+            )
+            logging.info("Metrics (ROI, clip): %s", metrics_roi)
             if wandb_run is not None:
                 wandb.log(
                     {
                         "reconstruct/metrics_mse": metrics["mse"],
                         "reconstruct/metrics_ssim": metrics["ssim"],
                         "reconstruct/metrics_psnr": metrics["psnr"],
+                        "reconstruct/metrics_roi_mse": metrics_roi["mse"],
+                        "reconstruct/metrics_roi_ssim": metrics_roi["ssim"],
+                        "reconstruct/metrics_roi_psnr": metrics_roi["psnr"],
                     }
                 )
-                if metrics_roi is not None:
-                    wandb.log(
-                        {
-                            "reconstruct/metrics_roi_mse": metrics_roi["mse"],
-                            "reconstruct/metrics_roi_ssim": metrics_roi["ssim"],
-                            "reconstruct/metrics_roi_psnr": metrics_roi["psnr"],
-                        }
-                    )
-            # setting metrics dir taking into account run/model parameters
-            metrics_dir = os.path.join(
-                settings.reconstruct.metrics_dir,
-                f"bvalue_{settings.data.bvalue}",
-                f"num_volumes_{settings.data.num_volumes}",
-                f"noise_sigma_{settings.data.noise_sigma}",
-                f"learning_rate_{settings.train.learning_rate}",
-            )
-            os.makedirs(metrics_dir, exist_ok=True)
-            save_metrics(metrics, metrics_dir)
-            if metrics_roi is not None:
-                save_metrics(metrics_roi, metrics_dir, filename="metrics_roi.json")
 
-            if gt_xyzv_for_dti is not None and getattr(
+            if gt_full01_xyzv is not None and getattr(
                 settings.reconstruct, "compute_dti", True
             ):
                 try:
-                    # (Z, V, X, Y) -> (X, Y, Z, V), the layout shared metrics expect.
-                    dwi_native_xyzv = np.transpose(
-                        reconstructed_native_zvxy, (2, 3, 0, 1)
-                    ).astype(np.float64)
-                    gtab = data_loader.load_gradient_table()
                     dti = evaluate_dti_canonical(
-                        dwi_native_xyzv,
-                        gt_xyzv_for_dti,
+                        recon_native_xyzv,
+                        gt_full01_xyzv,
                         getattr(data_loader, "norm_params_", None),
                         gtab.bvals,
                         gtab.bvecs,
-                        nb0=int(settings.data.num_b0s),
+                        nb0=nb0,
                         roi_threshold=getattr(
                             settings.reconstruct, "metrics_roi_threshold", 0.02
                         ),
                     )
                     save_dti_metrics(dti, metrics_dir)
+                    logging.info("DTI metrics: %s", dti)
                 except Exception as dti_exc:
                     logging.warning("DTI metrics skipped: %s", dti_exc)
                     save_dti_metrics(
@@ -478,20 +441,12 @@ def main(
                     },
                     metrics_dir,
                 )
-            metrics_policy = metrics_policy_dict(
+            metrics_policy = canonical_metrics_policy(
                 reference_name="clean_gt"
                 if clean_reference
                 else "self_reference_noisy",
-                rescale_to_01=bool(
-                    getattr(settings.reconstruct, "rescale_to_01", True)
-                ),
-                rescale_mode=str(
-                    getattr(settings.reconstruct, "rescale_mode", "per_volume")
-                ),
-                clip_to_range=bool(
-                    getattr(settings.reconstruct, "clip_to_range", True)
-                ),
                 roi_threshold=roi_threshold,
+                ignored_flags=legacy_rescale_flags(settings.reconstruct),
             )
             save_run_manifest(
                 out_dir=metrics_dir,
@@ -501,61 +456,58 @@ def main(
                 config={
                     "dataset": dataset,
                     "architecture": "mds2s",
-                    "num_volumes": int(settings.data.num_volumes),
-                    "num_b0s": int(settings.data.num_b0s),
+                    "num_volumes": n_dwi,
+                    "num_b0s": nb0,
                     "n_preds": int(settings.reconstruct.n_preds),
+                    "mc_dropout": mc_dropout,
+                    "eval_layout": "xyzv",
+                    "eval_crop": [int(v) for v in recon_native_xyzv.shape[:3]],
+                    "checkpoint": checkpoint_path,
                 },
                 metrics_policy=metrics_policy,
             )
 
             if generate_images:
                 logging.info("Generating images...")
-                # setting images dir taking into account run/model parameters
-                images_dir = os.path.join(
-                    settings.reconstruct.images_dir,
-                    f"bvalue_{settings.data.bvalue}",
-                    f"num_volumes_{settings.data.num_volumes}",
-                    f"noise_sigma_{settings.data.noise_sigma}",
-                    f"learning_rate_{settings.train.learning_rate}",
-                )
+                images_dir = os.path.join(settings.reconstruct.images_dir, run_leaf)
+                if mc_dropout:
+                    images_dir = os.path.join(images_dir, MC_DROPOUT_SUBDIR)
                 os.makedirs(images_dir, exist_ok=True)
                 logging.info(f"Saving images to: {images_dir}")
-
-                # Generate comparison image
+                # Figures index [slice, volume]; metrics already consumed the native array.
+                denoised_zvxy = xyzv_to_zvxy(
+                    apply_primary_postprocess(recon_native_xyzv)
+                )
+                ref_zvxy = xyzv_to_zvxy(ref_xyzv)
+                noisy_zvxy = xyzv_to_zvxy(noisy_xyzv)
                 wandb_images = []
-                for i in range(settings.data.num_volumes):
+                for i in range(n_dwi):
                     comparison_path = os.path.join(
                         images_dir, f"comparison_volume_{i}.png"
                     )
                     fully_compare_volumes(
-                        original_volume=original_data,
-                        noisy_volume=noisy_data,
-                        denoised_volume=reconstructed_dwis,
+                        original_volume=ref_zvxy,
+                        noisy_volume=noisy_zvxy,
+                        denoised_volume=denoised_zvxy,
                         file_name=comparison_path,
                         volume_idx=i,
                     )
-                    wandb_images.append(
-                        wandb.Image(comparison_path, caption=f"Volume index {i}")
-                    )
-                # Log images to wandb
+                    if wandb_run is not None:
+                        wandb_images.append(
+                            wandb.Image(comparison_path, caption=f"Volume index {i}")
+                        )
                 if wandb_run is not None:
-                    wandb.log(
-                        {
-                            "reconstruct/comparison": wandb_images,
-                        }
-                    )
+                    wandb.log({"reconstruct/comparison": wandb_images})
 
-                # Generate single volume images
                 single_path = os.path.join(images_dir, "single.png")
                 visualize_single_volume(
-                    reconstructed_dwis,
+                    denoised_zvxy,
                     file_name=single_path,
                     volume_idx=0,
                 )
-
                 noisy_path = os.path.join(images_dir, "noisy.png")
                 visualize_single_volume(
-                    noisy_data,
+                    noisy_zvxy,
                     file_name=noisy_path,
                     volume_idx=0,
                 )
@@ -580,6 +532,8 @@ if __name__ == "__main__":
     parser.add_argument("--device", choices=["cpu", "cuda", "mps"], default=None)
     parser.add_argument("--num-epochs", type=int, default=None)
     parser.add_argument("--noise-sigma", type=float, default=None)
+    parser.add_argument("--checkpoint", default=None)
+    parser.add_argument("--mc-dropout", action="store_true")
     args = parser.parse_args()
 
     main(
@@ -594,6 +548,8 @@ if __name__ == "__main__":
         device_override=args.device,
         num_epochs_override=args.num_epochs,
         noise_sigma_override=args.noise_sigma,
+        checkpoint_override=args.checkpoint,
+        mc_dropout_override=True if args.mc_dropout else None,
         reproducible_override=(
             None if args.reproducible is None else args.reproducible == "true"
         ),

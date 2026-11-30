@@ -3,6 +3,15 @@ import torch
 from tqdm import tqdm
 
 
+# TODO: tech debt — MC dropout re-enables nn.Dropout only; revisit if the model gains other stochastic layers
+def enable_mc_dropout(model: torch.nn.Module) -> int:
+    """Re-enable dropout after ``model.eval()``; BatchNorm keeps its running statistics."""
+    layers = [m for m in model.modules() if isinstance(m, torch.nn.Dropout)]
+    for layer in layers:
+        layer.train()
+    return len(layers)
+
+
 def reconstruct_dwis(
     model,
     data_loader,
@@ -10,9 +19,12 @@ def reconstruct_dwis(
     data_shape,
     mask_p=0.25,
     n_preds=10,
+    mc_dropout=False,
 ):
     model.to(device)
     model.eval()
+    if mc_dropout and enable_mc_dropout(model) == 0:
+        raise ValueError("mc_dropout_no_dropout_layers")
     with torch.inference_mode():
         # reconstructed_dwis = []
         sum_preds = np.zeros(data_shape)
@@ -34,6 +46,5 @@ def reconstruct_dwis(
 
         sum_preds = sum_preds / n_preds
 
-    # Permute from (Z, Bvalues, X, Y) to (X, Y, Z, Bvalues)
-    # reconstructed_dwis = np.transpose(sum_preds, axes=(2, 3, 0, 1))
+    # Layout stays (Z, V, X, Y). Callers convert to (X, Y, Z, V) before metrics.
     return np.array(sum_preds)

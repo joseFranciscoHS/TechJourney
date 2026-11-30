@@ -59,7 +59,6 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: mds2s_dbrain_final
-    blocked_by: [mds2s eval layout patch]
   - id: drcnet_rgs_k16_s010
     label: DRCNet-Hybrid-RGS
     tables: [main_comparison, objective_controlled_ablation, sampling_ablations, 3d_vs_2d, sigma_sweep, film_ablation]

@@ -20,9 +20,9 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-11-29 (protocolo de imagen v2: clip es el número principal; fila *noisy input* calculada en CPU para las 4 σ) |
+| Última actualización | 2026-11-30 (parche de layout de MD-S2S: métricas en `(X,Y,Z,V)` con el protocolo de imagen v2, export nativo y físico, `--checkpoint` y `--mc-dropout`) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | Siguiente ítem local de Tier 0b: parche de layout de MD-S2S (`src/mds2s/run.py`). Después, evaluación secuencial, checkpoints/semilla de inferencia y Plain-CNN-2D. La tanda Lightning (29 filas de `experiments/dbrain_dti_rows.yaml`) espera el cierre de esos ítems y hereda el protocolo de imagen v2 sin cambiar el manifest |
+| Meta inmediata | Siguiente ítem local de Tier 0b: evaluación secuencial (`drcnet_hybrid_rgs/reconstruction.py:275-278` devuelve 15 de 60 volúmenes como input ruidoso). Después, checkpoints/semilla de inferencia y Plain-CNN-2D. La tanda Lightning (29 filas de `experiments/dbrain_dti_rows.yaml`) espera el cierre de esos ítems; MD-S2S ya hereda el protocolo de imagen v2 |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | Generadas (arquitecturas Paper Banana, paneles cualitativos D-Brain, fixels Stanford) |
@@ -34,8 +34,8 @@ Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este do
 
 - **La Evaluación 2 (2026-11-29) cambió las prioridades.** La revisión de código encontró bugs de medición que invalidan todas las columnas FA/MD de D-Brain, la fila de MD-S2S, las filas "supervised" y la brecha secuencial vs RGS. **No correr Tier 1 ni MD-S2S en Lightning hasta cerrar Tier 0b**: los jobs heredarían los mismos bugs.
 - **Próxima acción sugerida (en orden):**
-  1. **Local, sin GPU (Tier 0b, parte A):** gtab ExploreDTI corregida (`src/utils/gradients.py`). Stack DTI único y ROI = `Ω_ROI^eval` ya en los 7 brazos (`evaluate_dti_canonical`). Recálculo DTI por fila en `tmp/dti_v2/`. Protocolo de imagen v2 (clip principal, rescale en el apéndice) y fila *noisy input* en `tmp/image_v2/`. Siguiente: parche de layout de MD-S2S (`src/mds2s/run.py`). Después, la evaluación secuencial y las rutas/checkpoints de los jobs de inferencia.
-  2. **Commit + push `main`**, luego en **Lightning (Tier 0b, parte B):** re-inferir MD-S2S (receta en [`2026-11-29_review_code_mds2s.md`](../src/discussion/threads/2026-11-29_review_code_mds2s.md) §7), re-inferir Res-CNN-2D y Restormer-2D con `N_p=12`, re-correr (o quitar) las filas "supervised" con objetivos limpios, y exportar los arrays canónicos K16 y de Patch2Self.
+  1. **Local, sin GPU (Tier 0b, parte A):** gtab ExploreDTI corregida (`src/utils/gradients.py`). Stack DTI único y ROI = `Ω_ROI^eval` ya en los 7 brazos (`evaluate_dti_canonical`). Recálculo DTI por fila en `tmp/dti_v2/`. Protocolo de imagen v2 (clip principal, rescale en el apéndice) y fila *noisy input* en `tmp/image_v2/`. Parche de layout de MD-S2S hecho. Siguiente: la evaluación secuencial y las rutas/checkpoints de los jobs de inferencia.
+  2. **Commit + push `main`**, luego en **Lightning (Tier 0b, parte B):** re-inferir MD-S2S con `--checkpoint` y una pasada `--mc-dropout` en σ=0.10 (receta en la hoja de ruta, parte B; sustituye §7.2 del reporte MD-S2S), re-inferir Res-CNN-2D y Restormer-2D con `N_p=12`, re-correr (o quitar) las filas "supervised" con objetivos limpios, y exportar los arrays canónicos K16 y de Patch2Self.
   3. **Manuscrito:** reescribir protocolo de evaluación y narrativa con los números corregidos (ver Evaluación 2 → impacto en el paper).
   4. Después: Tier 1 corregido y la propuesta S²-Hybrid (Tier 2).
 
@@ -61,7 +61,7 @@ Referencia detallada: plan `tesis_dwmri_evaluacion` (ver "Registro de planes").
 ### Tier 0 — Mínimo para defender (barato, sin GPU pesada)
 - [x] 15 `\todo` eliminados/resueltos y `todonotes` quitado; PDF recompila limpio (52 págs, sin refs indefinidas). Los 3 `\todo` de figuras Stanford se convirtieron en prosa; se añadieron referencias en el cuerpo a `fig:stanford_2d3d` y `fig:stanford_fixels` (antes colgaban sin citar).
 - [ ] ⚠ **Reabierto (Evaluación 2).** MP-PCA: la imagen (PSNR-ROI 28.44) es válida, pero FA-MAE 0.0898 / MD-MAE 4650 salen de una ruta DTI desalineada (`mppca_run.py`: sin b0, `norm_params` corridos 6 volúmenes, gtab truncada) y además de la gtab corrupta. La conclusión del Tier 0 "no requiere re-correr" era incorrecta. Se recalcula en Tier 0b.
-- [~] MD-S2S: **corrección del diagnóstico del Tier 0.** Sí es un bug de layout: `src/mds2s/run.py` evalúa arrays `(Z,V,X,Y)` con utilidades que asumen `(X,Y,Z,V)`. Por esa ruta la GT perfecta da 31.3 dB y DRCNet cae de 26.89 a 16.54 dB. Se resuelve re-infiriendo con `--skip-train` tras parchear el layout (Tier 0b).
+- [~] MD-S2S: **parte A hecha (2026-11-30).** La evaluación ya es `(X,Y,Z,V)` en el crop 128×128×96, con el protocolo de imagen v2 y el volumen nativo. Los 15.28 dB del paper siguen inválidos hasta la re-inferencia `--skip-train` en Lightning.
 - [x] Consistencia numérica confirmada: sin valores viejos (23.82/26.90/23.39/0.2499/0.2577/26.88/23.22); canónicos K16 (26.93/23.43/0.2238/0.2575) uniformes en tablas y narrativa; seeds 91021/91022, sin "seed 42".
 - [x] Pseudocódigo (`Algorithm~\ref{alg:sampling}`) de los modos RGS y secuencial añadido en Sampling Strategy Ablations.
 
@@ -83,14 +83,28 @@ Parte A, local sin GPU:
 - [~] Añadir la fila *noisy input* a las tablas. **Números listos (protocolo v2, ROI 506452, semilla 91021); el `.tex` espera a que todas las filas tengan números v2.** Salida: [`tmp/image_v2/dbrain_image_rows.csv`](../tmp/image_v2/dbrain_image_rows.csv). Herramienta: `python -m paper_eval.dbrain_image_rows`. σ=0.10, variante clip (la del paper): PSNR 17.83, SSIM 0.3125, MSE 0.01648, PSNR-ROI 20.01, SSIM-ROI 0.3800, MSE-ROI 0.00999; FA-MAE 0.0464, MD-MAE 5.95e-5 mm²/s (idéntico a `tmp/dti_v2/`). Las cuatro σ (0.05/0.10/0.15/0.20), clip PSNR / PSNR-ROI: 23.92/26.01, 17.83/20.01, 14.30/16.57, 11.81/14.17. FA 0.0237/0.0464/0.0667/0.0848, MD 3.15e-5/5.95e-5/8.42e-5/1.10e-4. Clip y rescale difieren ≤ 0.005 dB en el input ruidoso.
 - [x] Decidir el post-proceso de evaluación: **solo-clip es el número principal** (lo que ya dice el paper, línea 655). El rescale min–max por volumen queda como variante de apéndice. Un solo `evaluate_image_canonical` calcula las dos; `metrics.json` guarda el clip y `image_metrics.json` guarda ambas (`image_protocol_version == 2`). Los seis productores de tablas D-Brain lo usan (DRCNet/Restormer 3D, ambos 2D, P2S, MP-PCA). Los flags `rescale_to_01` del manifest se ignoran y se anotan en `run_manifest.json`. Los colectores etiquetan filas viejas como `image_postprocess=rescale_per_volume` (no se borran: son válidas, con otra política). Tests: `tests/test_image_protocol.py`, `tests/test_dbrain_image_rows.py`.
   - **Efecto medido en los arrays que ya existen (rescale − clip, PSNR / PSNR-ROI):** MP-PCA σ 0.05/0.10/0.15/0.20: +3.80/−0.57, +2.99/+1.18, +3.46/+2.61, +4.03/+3.95 dB. El PSNR-ROI del paper (33.33/28.44/25.54/23.55) es la variante rescale; con clip queda 33.90/27.27/22.93/19.60. P2S σ=0.10: rescale **empeora** (−1.70 / −3.74 dB). Con clip, P2S supera al input ruidoso en PSNR full (19.36 > 17.83); con rescale queda por debajo (17.66). La correlación del residuo de P2S con la semilla 91021 es 0.112 frente a 0.111 con 91022: el margen 0.02 de `check_noise_realization` no aplica a un denoiser que ya quitó el ruido; se acepta si la semilla esperada gana.
-  - **Diferido:** `tab:stanford_k_sweep` sigue en números rescale (los runners 3D/2D ahora reportan clip también para Stanford; no se reescribió la tabla). Quitar los flags inertes de `paper_manifest_final.yaml`, `validate_protocol_final.py`, `rerun_k16_*.sh` y los `config.yaml`. MD-S2S sigue fuera de este protocolo hasta el parche de layout.
-- [ ] Parchear el layout de evaluación de MD-S2S (`src/mds2s/run.py`) y guardar el volumen nativo.
+  - **Diferido:** `tab:stanford_k_sweep` sigue en números rescale (los runners 3D/2D ahora reportan clip también para Stanford; no se reescribió la tabla). Quitar los flags inertes de `paper_manifest_final.yaml`, `validate_protocol_final.py`, `rerun_k16_*.sh` y los `config.yaml`.
+- [x] Parchear el layout de evaluación de MD-S2S (`src/mds2s/run.py`) y guardar el volumen nativo. `zvxy_to_xyzv` recorta a `data.take_z=96` y a partir de ahí `evaluate_image_canonical` y `evaluate_dti_canonical` ven `(X,Y,Z,V)`. El export (solo si hay GT limpia y `MDS2S_SAVE_VOLUME_DIR`) escribe `denoised_mds2s_native_xyzv.npy` (`dwi01_npy`) y `denoised_mds2s.npy` (`array`, vía `save_arm`); ya no existe `denoised_mds2s_raw.npy`. `--checkpoint` falla si el archivo no está; `--mc-dropout` (apagado por defecto) escribe en `inference_mc_dropout/`. Test real de esta ruta con el input ruidoso σ=0.10: ROI 506452, clip PSNR 17.829, PSNR-ROI 20.006. Tests: `tests/test_mds2s_eval_layout.py`. Se eliminó `paper_eval/finalize_mds2s_dbrain_volume.py` (solo sabía leer el array contaminado).
 - [ ] Arreglar la evaluación secuencial (`drcnet_hybrid_rgs/reconstruction.py:275-278` devuelve 15 de 60 volúmenes como input ruidoso).
 - [ ] Arreglar rutas de checkpoint de los jobs de inferencia y el fallback silencioso a red aleatoria (`utils/checkpoint.py`); sembrar el muestreo de contextos en inferencia; evitar colisiones de rutas (mask_p).
 - [ ] Hacer reproducible Plain-CNN-2D (`TypeError` con `orientation_info`).
 
 Parte B, Lightning (después de commit + push):
-- [ ] Re-inferir MD-S2S para σ ∈ {0.05, 0.10, 0.15, 0.20} con `--skip-train` (receta §7 del reporte MD-S2S).
+- [ ] Re-inferir MD-S2S para σ ∈ {0.05, 0.10, 0.15, 0.20} con `--skip-train` (el layout ya está parcheado; esta receta sustituye §7.2 del reporte). Desde `src/`, un checkpoint por σ, semilla 91021:
+
+```bash
+for s in 0.05 0.1 0.15 0.2; do
+  ck="$PAPER_OUT/mds2s/checkpoints/dbrain/bvalue_2500/num_volumes_60/noise_sigma_${s}/learning_rate_0.0001/best_loss_checkpoint.pth"
+  MDS2S_SAVE_VOLUME_DIR="$PAPER_OUT/mds2s_reeval/noise_sigma_${s}" \
+  python -m mds2s.run --dataset dbrain --skip-train --checkpoint "$ck" \
+    --seed 91021 --reproducible true --no-wandb --no-images --noise-sigma "$s"
+done
+MDS2S_SAVE_VOLUME_DIR="$PAPER_OUT/mds2s_reeval/noise_sigma_0.1_mcdropout" \
+python -m mds2s.run --dataset dbrain --skip-train --checkpoint "$PAPER_OUT/mds2s/checkpoints/dbrain/bvalue_2500/num_volumes_60/noise_sigma_0.1/learning_rate_0.0001/best_loss_checkpoint.pth" \
+  --seed 91021 --reproducible true --no-wandb --no-images --noise-sigma 0.1 --mc-dropout
+```
+
+  Al volver: `mds2s_s010` pasa a `ready` con `source.kind: array` apuntando a `denoised_mds2s.npy`, y `dbrain_image_rows.yaml` gana cuatro filas `dwi01_npy` (el nativo). `--mc-dropout` no pisa la variante por defecto: escribe en `inference_mc_dropout/`. Qué variante entra al paper se decide con esos números.
 - [ ] Re-inferir Res-CNN-2D y Restormer-2D con `N_p=12` (hoy `N_p=5`; tiempos y speedup 4.7× están inflados).
 - [ ] Filas "supervised": re-entrenar con objetivos limpios o quitarlas (hoy entrenan contra el target ruidoso).
 - [ ] **Decisión (2026-11-29): opción robusta.** Re-inferir **todas** las filas y conservar FA/MD en todas las tablas: unas 31 GPU-h de inferencia más 4 re-entrenamientos (supervised y FiLM). Se lanza después de cerrar los ítems locales de Tier 0b. Re-inferir las filas `pending_lightning` de [`dbrain_dti_rows.yaml`](dbrain_dti_rows.yaml) con `save_denoised_npy=true` y `dbrain.train.seed=91021`, una sola vez. Pasar cada fila a `ready` con `source.kind: array` y correr `python -m paper_eval.dbrain_dti_rows`. Las filas supervised y FiLM (`pending_retrain`) se re-entrenan antes. P2S ya está listo (CPU local).
@@ -192,6 +206,7 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-11-29 | `revision_paralela_y_propuesta` (`.cursor/plans/revision_paralela_y_propuesta_80cbd4ea.plan.md`) | 7 subagentes: tesis, código por modelo, propuesta geométrica | Completado; generó Tier 0b |
 | 2026-11-29 | `tier0b_recalculo_dti_filas` (`.cursor/plans/tier0b_recalculo_dti_filas_a7c41e2b.plan.md`) | Inventario de filas DTI, herramienta de recálculo, guardas, re-runs CPU de MP-PCA/P2S | Parte local completada; 29 filas esperan GPU |
 | 2026-11-29 | `tier0b_noisy_row_clip` | Fila *noisy input* (4 σ) y protocolo de imagen v2 (clip principal, rescale en el apéndice) | Completado en CPU; el `.tex` espera el resto de filas v2 |
+| 2026-11-30 | `tier0b_mds2s_layout` | Layout de evaluación de MD-S2S, export nativo/físico, `--checkpoint` y `--mc-dropout` | Parte A en CPU; la re-inferencia queda en Lightning |
 
 ## Changelog
 
@@ -207,3 +222,4 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-11-29 | **Stack DTI único y ROI = Ω_ROI^eval.** `evaluate_dti_canonical` en los 7 brazos (b0 GT limpios, DWI nativos, gtab completa). Input ruidoso real: ROI 506452, FA-MAE 0.0464, MD-MAE 5.94e-5 mm²/s. Las métricas ya guardadas siguen inválidas hasta el recálculo. MP-PCA hay que re-correrlo en CPU: el `denoised.npy` viejo es post-protocolo; ahora también se guarda `denoised_native.npy` y el manifest pasa `--gt-full`. Skill `dwmri-plan-con-tests` + regla `planes-con-tests.mdc`. |
 | 2026-11-29 | **Recálculo DTI por fila (parte local).** Inventario `experiments/dbrain_dti_rows.yaml` (35 filas) + `paper_eval/dbrain_dti_rows.py` + chequeo empírico de realización de ruido. Colectores descartan DTI sin protocolo v2. Export de pares con `--seed 91021` explícito; el script de export cualitativo usaba 91022 (corregido a 91021), así que los exports híbridos locales no sirven para las tablas. MP-PCA (4 σ) y P2S re-corridos en CPU: 6 filas listas en `tmp/dti_v2/`. 29 filas neuronales esperan re-inferencia en Lightning. Tests: `test_dbrain_dti_rows.py`, `test_noise_provenance.py` (112 passed + 2 opt-in reales). |
 | 2026-11-29 | **Protocolo de imagen v2 y fila noisy.** Clip es el número principal; el rescale por volumen queda en el apéndice (`evaluate_image_canonical` en los 6 productores D-Brain). Noisy σ=0.10: PSNR 17.83, PSNR-ROI 20.01, FA 0.0464, MD 5.95e-5 (las 4 σ en `tmp/image_v2/`). Con clip, el PSNR-ROI de MP-PCA a σ=0.10 baja de 28.44 a 27.27 y P2S pasa de estar por debajo del input (17.66) a superarlo (19.36). El `.tex` no se tocó. Stanford y los flags inertes del manifest quedan diferidos. Tests: `test_image_protocol.py`, `test_dbrain_image_rows.py` (139 passed, 3 opt-in omitidos; el de la fila noisy real pasó). |
+| 2026-11-30 | **Layout de MD-S2S.** La evaluación y el DTI usan `(X,Y,Z,V)` en el crop 96; el export guarda el nativo y el brazo físico, y ya no el `_raw` reescalado por plano Y. `--checkpoint` no evalúa una red aleatoria; `--mc-dropout` queda opt-in. Test real de la ruta con el ruidoso σ=0.10: ROI 506452, clip PSNR 17.829, PSNR-ROI 20.006. Tests: `test_mds2s_eval_layout.py` (155 passed, 4 opt-in omitidos; el real pasó). La re-inferencia sigue en Lightning. |

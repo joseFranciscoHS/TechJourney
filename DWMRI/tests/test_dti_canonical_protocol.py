@@ -38,7 +38,7 @@ NATIVE_ARG = {
     "drcnet_hybrid_rgs/run2d_hybrid.py": "recon_xyzv_native",
     "restormer_hybrid_rgs/run2d_hybrid.py": "recon_xyzv_native",
     "p2s/run.py": "den_dwi_native",
-    "mds2s/run.py": "dwi_native_xyzv",
+    "mds2s/run.py": "recon_native_xyzv",
     "paper_eval/baselines/mppca_run.py": "denoised_native",
 }
 
