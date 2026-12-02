@@ -20,7 +20,7 @@ from drcnet_hybrid_rgs.reconstruction import (
 from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from paper_eval.export_denoised import maybe_export_denoised
 from utils import setup_logging
-from utils.checkpoint import load_checkpoint
+from utils.checkpoint import load_model_for_inference
 from utils.data import (
     DBrainDataLoader,
     StanfordDataLoader,
@@ -42,7 +42,6 @@ from utils.experiment_runtime import (
     apply_overrides,
     gpu_peak_mem_mb,
     hardware_info,
-    losses_dir_from_train_checkpoint_dir,
     now_utc_iso,
 )
 from utils.metrics import fully_compare_volumes, visualize_single_volume
@@ -51,14 +50,19 @@ from utils.repro_seed import (
     configure_cudnn,
     log_runtime_env,
     make_dataloader_generator,
+    resolve_inference_seed,
+    resolve_noise_seed,
     set_seed,
 )
-from utils.sequential_windows import sampling_window_policy
-from utils.training_patch_subset import (
-    apply_training_patch_subset_from_train_block,
-    training_subset_checkpoint_segment,
+from utils.run_paths import (
+    ensure_training_dir,
+    run_dirs,
+    train_variant_segment,
+    training_fingerprint,
 )
-from utils.utils import load_config, noise_path_segment
+from utils.sequential_windows import sampling_window_policy
+from utils.training_patch_subset import apply_training_patch_subset_from_train_block
+from utils.utils import load_config
 
 _OBJECTIVE_MODES = {"hybrid", "angular", "spatial"}
 
@@ -358,6 +362,7 @@ def main(
     regime: str = "self_supervised",
     use_wandb: bool = True,
     checkpoint_path: str = None,
+    resume: bool = False,
 ):
     # Setup logging
     log_file = setup_logging(log_level=logging.INFO)
@@ -390,6 +395,7 @@ def main(
             noise_sigma=settings.data.noise_sigma,
             noise_type=getattr(settings.data, "noise_type", "rician"),
             n_coils=getattr(settings.data, "noise_n_coils", 1),
+            noise_seed=resolve_noise_seed(settings),
         )
         logging.info(
             f"DBrainDataLoader initialized with noise_sigma={settings.data.noise_sigma}, noise_type={getattr(settings.data, 'noise_type', 'rician')}"
@@ -426,6 +432,9 @@ def main(
     run_status = "success"
     run_error = None
     original_xyzv_b0 = None
+    checkpoint_meta = None
+    train_dir_state = None
+    variant_segment = ""
 
     logging.info("Setting up wandb...")
     wandb_run = None
@@ -516,34 +525,27 @@ def main(
         progressive_enabled = hasattr(settings.train, "progressive") and getattr(
             settings.train.progressive, "enabled", False
         )
-        noise_segment = noise_path_segment(
-            getattr(settings.data, "noise_type", "rician"),
-            getattr(settings.data, "noise_sigma", 0.1),
+        variant_segment = train_variant_segment(
+            settings, dataset, progressive_applies=True
         )
-        bvalue_segment = f"b{getattr(settings.data, 'bvalue', 2500)}"
-        vol_seg = _volume_path_segment(settings)
-        _sub_seg = training_subset_checkpoint_segment(settings.train)
-        _path_mid = [bvalue_segment, vol_seg] + ([_sub_seg] if _sub_seg else [])
-        checkpoint_dir = os.path.join(
-            settings.train.checkpoint_dir,
-            *_path_mid,
-            noise_segment,
-            f"learning_rate_{settings.train.learning_rate}",
+        dirs = run_dirs(
+            settings,
+            dataset=dataset,
+            vol_seg=_volume_path_segment(settings),
+            progressive_applies=True,
         )
-        os.makedirs(checkpoint_dir, exist_ok=True)
-        # setting loss dir taking into account run/model parameters (includes bvalue)
-        _loss_train_root = losses_dir_from_train_checkpoint_dir(
-            settings.train.checkpoint_dir
-        )
-        loss_dir = os.path.join(
-            _loss_train_root,
-            *_path_mid,
-            noise_segment,
-            f"learning_rate_{settings.train.learning_rate}",
-        )
+        checkpoint_dir = dirs.checkpoint
+        loss_dir = dirs.loss
+        metrics_dir = dirs.metrics
+        images_dir = dirs.images
         os.makedirs(loss_dir, exist_ok=True)
 
         if train:
+            train_dir_state = ensure_training_dir(
+                checkpoint_dir,
+                training_fingerprint(settings, runner="drcnet3d", dataset=dataset),
+                resume=resume,
+            )
             train_t0 = time.time()
             use_amp = getattr(settings.train, "use_amp", True)
             if progressive_enabled:
@@ -787,12 +789,10 @@ def main(
                 film_hidden_dim=int(getattr(settings.model, "film_hidden_dim", 32)),
                 target_channel=int(getattr(settings.data, "target_channel", 15)),
             )
-            reconstruct_model, _, _, _, _, _ = load_checkpoint(
-                model=reconstruct_model,
-                optimizer=None,
-                filename=best_loss_checkpoint,
-                device=settings.reconstruct.device,
-                strict=False,  # Allow partial loading for architecture changes
+            checkpoint_meta = load_model_for_inference(
+                reconstruct_model,
+                best_loss_checkpoint,
+                settings.reconstruct.device,
             )
             if n_params is None:
                 n_params = int(sum(p.numel() for p in reconstruct_model.parameters()))
@@ -824,6 +824,7 @@ def main(
                     bvecs=orientation_bvecs,
                     bvals=orientation_bvals,
                     objective_mode=objective_mode,
+                    seed=resolve_inference_seed(settings),
                 )
             elif _is_sequential(settings):
                 reconstructed_dwis = reconstruct_dwis_sequential_sliding_k(
@@ -840,7 +841,7 @@ def main(
                             settings.model.in_channel,
                         )
                     ),
-                    seed=int(getattr(settings.train, "seed", 42)),
+                    seed=resolve_inference_seed(settings),
                     pred_chunk_size=getattr(
                         settings.reconstruct, "pred_chunk_size", None
                     ),
@@ -880,14 +881,6 @@ def main(
             # Native output, before clip. Per-volume rescale would distort S(g)/S0.
             reconstructed_dwis_native = reconstructed_dwis
 
-            # setting metrics dir taking into account run/model parameters (includes bvalue)
-            metrics_dir = os.path.join(
-                settings.reconstruct.metrics_dir,
-                bvalue_segment,
-                vol_seg,
-                noise_segment,
-                f"learning_rate_{settings.train.learning_rate}",
-            )
             os.makedirs(metrics_dir, exist_ok=True)
 
             # Export before metrics so a metric failure cannot drop a finished inference.
@@ -992,6 +985,7 @@ def main(
                 config={
                     "dataset": dataset,
                     "architecture": "drcnet_hybrid_rgs",
+                    "checkpoint": checkpoint_meta,
                     "objective_mode": objective_mode,
                     "sampling_mode": getattr(
                         settings.data, "shell_sampling_mode", "sequential"
@@ -1028,13 +1022,6 @@ def main(
             if generate_images:
                 logging.info("Generating images...")
                 # setting images dir taking into account run/model parameters (includes bvalue)
-                images_dir = os.path.join(
-                    settings.reconstruct.images_dir,
-                    bvalue_segment,
-                    vol_seg,
-                    noise_segment,
-                    f"learning_rate_{settings.train.learning_rate}",
-                )
                 os.makedirs(images_dir, exist_ok=True)
                 logging.info(f"Saving images to: {images_dir}")
 
@@ -1141,16 +1128,26 @@ def main(
                 or objective_mode == "angular"
                 else "masked_mse",
             },
+            "variant_segment": variant_segment,
+            "train_dir_state": train_dir_state,
+            "checkpoint": checkpoint_meta,
             "inference_config": {
                 "n_context_samples": int(
                     getattr(settings.reconstruct, "n_context_samples", 0)
                 ),
                 "n_preds": int(getattr(settings.reconstruct, "n_preds", 0)),
+                "seed": resolve_inference_seed(settings),
+                "mask_p": float(settings.reconstruct.mask_p),
             },
             "train_config": {
                 "epochs": int(getattr(settings.train, "num_epochs", 0)),
                 "batch_size": int(getattr(settings.train, "batch_size", 0)),
                 "lr": float(getattr(settings.train, "learning_rate", 0.0)),
+                "seed": int(getattr(settings.train, "seed", 42)),
+                "mask_p": float(settings.train.mask_p),
+                "noise_seed": resolve_noise_seed(settings)
+                if dataset == "dbrain"
+                else None,
                 "progressive_enabled": bool(
                     getattr(
                         getattr(settings.train, "progressive", {}), "enabled", False
@@ -1205,6 +1202,11 @@ if __name__ == "__main__":
         default=None,
         help="Path to best_loss_checkpoint.pth (for --skip-train / inference-only jobs).",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Adopt a checkpoint directory that has weights but no train_fingerprint.json.",
+    )
     args = parser.parse_args()
     main(
         dataset=args.dataset,
@@ -1221,4 +1223,5 @@ if __name__ == "__main__":
         regime=args.regime,
         use_wandb=not args.no_wandb,
         checkpoint_path=args.checkpoint,
+        resume=args.resume,
     )

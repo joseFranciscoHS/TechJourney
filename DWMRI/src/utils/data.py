@@ -22,6 +22,7 @@ class DBrainDataLoader:
         noise_sigma=0.01,
         noise_type="rician",
         n_coils=1,
+        noise_seed=None,
     ):
         self.nii_path = nii_path
         self.bvecs_path = bvecs_path
@@ -29,6 +30,8 @@ class DBrainDataLoader:
         self.noise_type = noise_type
         self.n_coils = n_coils
         self.bvalue = bvalue
+        # None keeps the legacy global NumPy stream (MD-S2S, P2S, MP-PCA).
+        self.noise_seed = None if noise_seed is None else int(noise_seed)
         self.norm_params_ = None
         self.affine_ = None
         logging.info(
@@ -78,6 +81,7 @@ class DBrainDataLoader:
             data_norm_spatial,
             sigma=self.noise_sigma,
             noise_type=self.noise_type,
+            seed=self.noise_seed,
             n_coils=self.n_coils,
         )
         logging.info(

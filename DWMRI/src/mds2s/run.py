@@ -19,7 +19,7 @@ from mds2s.model import Self2self
 from mds2s.reconstruction import reconstruct_dwis
 from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from utils import setup_logging
-from utils.checkpoint import load_checkpoint
+from utils.checkpoint import load_model_for_inference
 from utils.data import DBrainDataLoader, StanfordDataLoader
 from utils.eval_protocol import (
     apply_primary_postprocess,
@@ -289,11 +289,10 @@ def main(
                 out_channel=settings.model.out_channel,
                 p=settings.train.dropout_p,
             )
-            reconstruct_model, _, _, _, _, _ = load_checkpoint(
-                model=reconstruct_model,
-                optimizer=optimizer,
-                filename=checkpoint_path,
-                device=settings.reconstruct.device,
+            checkpoint_meta = load_model_for_inference(
+                reconstruct_model,
+                checkpoint_path,
+                settings.reconstruct.device,
             )
             reconstruct_loader = DataLoader(train_set, batch_size=1, shuffle=False)
             reconstructed_dwis = reconstruct_dwis(
@@ -462,7 +461,7 @@ def main(
                     "mc_dropout": mc_dropout,
                     "eval_layout": "xyzv",
                     "eval_crop": [int(v) for v in recon_native_xyzv.shape[:3]],
-                    "checkpoint": checkpoint_path,
+                    "checkpoint": checkpoint_meta,
                 },
                 metrics_policy=metrics_policy,
             )

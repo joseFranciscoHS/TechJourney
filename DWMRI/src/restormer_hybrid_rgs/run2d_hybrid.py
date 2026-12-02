@@ -27,6 +27,7 @@ from restormer_hybrid_rgs.fit import fit_model
 from restormer_hybrid_rgs.model2d import ResCNN2D
 from restormer_hybrid_rgs.restormer_arch_2d import Restormer2D
 from utils import setup_logging
+from utils.checkpoint import load_model_for_inference
 from utils.data import DBrainDataLoader, StanfordDataLoader
 from utils.eval_protocol import (
     apply_primary_postprocess,
@@ -44,7 +45,6 @@ from utils.experiment_runtime import (
     apply_overrides,
     gpu_peak_mem_mb,
     hardware_info,
-    losses_dir_from_train_checkpoint_dir,
     now_utc_iso,
 )
 from utils.metrics import fully_compare_volumes, visualize_single_volume
@@ -52,14 +52,19 @@ from utils.repro_seed import (
     configure_cudnn,
     log_runtime_env,
     make_dataloader_generator,
+    resolve_inference_seed,
+    resolve_noise_seed,
     set_seed,
 )
-from utils.sequential_windows import sampling_window_policy
-from utils.training_patch_subset import (
-    apply_training_patch_subset_from_train_block,
-    training_subset_checkpoint_segment,
+from utils.run_paths import (
+    ensure_training_dir,
+    run_dirs,
+    train_variant_segment,
+    training_fingerprint,
 )
-from utils.utils import load_config, noise_path_segment
+from utils.sequential_windows import sampling_window_policy
+from utils.training_patch_subset import apply_training_patch_subset_from_train_block
+from utils.utils import load_config
 
 
 def _is_rgs(settings) -> bool:
@@ -131,6 +136,11 @@ def main():
     )
     parser.add_argument("--no-wandb", action="store_true", help="Unused placeholder")
     parser.add_argument("--checkpoint", default=None)
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Adopt a checkpoint directory that has weights but no train_fingerprint.json.",
+    )
     args = parser.parse_args()
 
     generate_images = not args.no_images
@@ -151,6 +161,7 @@ def main():
             noise_sigma=settings.data.noise_sigma,
             noise_type=getattr(settings.data, "noise_type", "rician"),
             n_coils=getattr(settings.data, "noise_n_coils", 1),
+            noise_seed=resolve_noise_seed(settings),
         )
     elif dataset == "stanford":
         settings = full_settings.stanford
@@ -205,47 +216,22 @@ def main():
         sample_rng_seed=train_seed,
     )
 
-    noise_segment = noise_path_segment(
-        getattr(settings.data, "noise_type", "rician"),
-        getattr(settings.data, "noise_sigma", 0.1),
+    variant_segment = train_variant_segment(
+        settings, dataset, progressive_applies=False
     )
-    bvalue_segment = f"b{getattr(settings.data, 'bvalue', 2500)}"
-    vol_seg = _volume_path_segment(settings)
-    _sub_seg = training_subset_checkpoint_segment(settings.train)
-    _bb_seg = f"_bb_{_backbone_path_segment(settings)}"
-    _path_mid = (
-        [bvalue_segment, f"2d_{vol_seg}"] + ([_sub_seg] if _sub_seg else []) + [_bb_seg]
+    dirs = run_dirs(
+        settings,
+        dataset=dataset,
+        vol_seg=f"2d_{_volume_path_segment(settings)}",
+        extra_segments=(f"_bb_{_backbone_path_segment(settings)}",),
+        progressive_applies=False,
     )
-    checkpoint_dir = os.path.join(
-        settings.train.checkpoint_dir,
-        *_path_mid,
-        noise_segment,
-        f"learning_rate_{settings.train.learning_rate}",
-    )
-    os.makedirs(checkpoint_dir, exist_ok=True)
-    _loss_train_root = losses_dir_from_train_checkpoint_dir(
-        settings.train.checkpoint_dir
-    )
-    loss_dir = os.path.join(
-        _loss_train_root,
-        *_path_mid,
-        noise_segment,
-        f"learning_rate_{settings.train.learning_rate}",
-    )
+    checkpoint_dir = dirs.checkpoint
+    loss_dir = dirs.loss
+    metrics_dir = dirs.metrics
+    images_dir = dirs.images
     os.makedirs(loss_dir, exist_ok=True)
-    metrics_dir = os.path.join(
-        settings.reconstruct.metrics_dir,
-        *_path_mid,
-        noise_segment,
-        f"learning_rate_{settings.train.learning_rate}",
-    )
     os.makedirs(metrics_dir, exist_ok=True)
-    images_dir = os.path.join(
-        settings.reconstruct.images_dir,
-        *_path_mid,
-        noise_segment,
-        f"learning_rate_{settings.train.learning_rate}",
-    )
 
     train_set, _n_tot, _n_used = apply_training_patch_subset_from_train_block(
         train_set, settings.train
@@ -316,9 +302,16 @@ def main():
     sec_per_volume = None
     run_status = "success"
     run_error = None
+    checkpoint_meta = None
+    train_dir_state = None
 
     try:
         if not args.skip_train:
+            train_dir_state = ensure_training_dir(
+                checkpoint_dir,
+                training_fingerprint(settings, runner="restormer2d", dataset=dataset),
+                resume=args.resume,
+            )
             train_t0 = time.time()
             optimizer = torch.optim.Adam(
                 model.parameters(), lr=settings.train.learning_rate
@@ -344,12 +337,7 @@ def main():
             ckpt = args.checkpoint or os.path.join(
                 checkpoint_dir, "best_loss_checkpoint.pth"
             )
-            if os.path.isfile(ckpt):
-                try:
-                    bundle = torch.load(ckpt, map_location=device, weights_only=False)
-                except TypeError:
-                    bundle = torch.load(ckpt, map_location=device)
-                model.load_state_dict(bundle["model_state_dict"], strict=False)
+            checkpoint_meta = load_model_for_inference(model, ckpt, device)
 
             noisy_v = np.transpose(noisy_data.astype(np.float32), (3, 0, 1, 2))
             infer_t0 = time.time()
@@ -367,7 +355,7 @@ def main():
                     ),
                     target_channel=tc,
                     num_input=k,
-                    seed=train_seed,
+                    seed=resolve_inference_seed(settings),
                     pred_chunk_size=_pred_chunk,
                     slice_chunk_size=_slice_chunk,
                 )
@@ -380,7 +368,7 @@ def main():
                     n_preds=int(settings.reconstruct.n_preds),
                     num_input=k,
                     target_channel=tc,
-                    seed=train_seed,
+                    seed=resolve_inference_seed(settings),
                     pred_chunk_size=_pred_chunk,
                     slice_chunk_size=_slice_chunk,
                 )
@@ -455,6 +443,7 @@ def main():
                 config={
                     "dataset": dataset,
                     "architecture": "restormer_hybrid_rgs",
+                    "checkpoint": checkpoint_meta,
                     "sampling_mode": mode,
                     "k_input": int(k),
                     "g_shell": int(
@@ -555,16 +544,26 @@ def main():
                 "target_channel": int(tc),
                 "window_policy": sampling_window_policy(mode),
             },
+            "variant_segment": variant_segment,
+            "train_dir_state": train_dir_state,
+            "checkpoint": checkpoint_meta,
             "inference_config": {
                 "n_context_samples": int(
                     getattr(settings.reconstruct, "n_context_samples", 0)
                 ),
                 "n_preds": int(getattr(settings.reconstruct, "n_preds", 0)),
+                "seed": resolve_inference_seed(settings),
+                "mask_p": float(settings.reconstruct.mask_p),
             },
             "train_config": {
                 "epochs": int(getattr(settings.train, "num_epochs", 0)),
                 "batch_size": int(getattr(settings.train, "batch_size", 0)),
                 "lr": float(getattr(settings.train, "learning_rate", 0.0)),
+                "seed": int(getattr(settings.train, "seed", 42)),
+                "mask_p": float(settings.train.mask_p),
+                "noise_seed": resolve_noise_seed(settings)
+                if dataset == "dbrain"
+                else None,
                 "progressive_enabled": bool(
                     getattr(
                         getattr(settings.train, "progressive", {}), "enabled", False

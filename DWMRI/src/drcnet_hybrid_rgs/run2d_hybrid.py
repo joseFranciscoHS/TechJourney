@@ -25,6 +25,7 @@ from drcnet_hybrid_rgs.reconstruction2d import (
 )
 from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from utils import setup_logging
+from utils.checkpoint import load_model_for_inference
 from utils.data import DBrainDataLoader
 from utils.eval_protocol import (
     canonical_metrics_policy,
@@ -47,18 +48,30 @@ from utils.repro_seed import (
     configure_cudnn,
     log_runtime_env,
     make_dataloader_generator,
+    resolve_inference_seed,
+    resolve_noise_seed,
     set_seed,
 )
-from utils.sequential_windows import sampling_window_policy
-from utils.training_patch_subset import (
-    apply_training_patch_subset_from_train_block,
-    training_subset_checkpoint_segment,
+from utils.run_paths import (
+    ensure_training_dir,
+    run_dirs,
+    train_variant_segment,
+    training_fingerprint,
 )
-from utils.utils import load_config, noise_path_segment
+from utils.sequential_windows import sampling_window_policy
+from utils.training_patch_subset import apply_training_patch_subset_from_train_block
+from utils.utils import load_config
 
 
 def _is_rgs(settings) -> bool:
     return getattr(settings.data, "shell_sampling_mode", "sequential") == "rgs"
+
+
+def _volume_path_segment(settings) -> str:
+    mode = getattr(settings.data, "shell_sampling_mode", "rgs")
+    g = int(getattr(settings.data, "shell_gradient_volumes", settings.data.num_volumes))
+    k = int(getattr(settings.data, "num_input_volumes", settings.model.in_channel))
+    return f"{mode}_G{g}_K{k}"
 
 
 def _take_volumes_dwi(settings) -> int:
@@ -98,6 +111,11 @@ def main():
     )
     parser.add_argument("--no-wandb", action="store_true", help="Unused placeholder")
     parser.add_argument("--checkpoint", default=None)
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Adopt a checkpoint directory that has weights but no train_fingerprint.json.",
+    )
     args = parser.parse_args()
 
     log_file = setup_logging(logging.INFO)
@@ -123,6 +141,7 @@ def main():
         noise_sigma=settings.data.noise_sigma,
         noise_type=getattr(settings.data, "noise_type", "rician"),
         n_coils=getattr(settings.data, "noise_n_coils", 1),
+        noise_seed=resolve_noise_seed(settings),
     )
     original_data, noisy_data = data_loader.load_data()
     take_volumes = _take_volumes_dwi(settings)
@@ -154,30 +173,20 @@ def main():
         sample_rng_seed=train_seed,
     )
 
-    noise_segment = noise_path_segment(
-        getattr(settings.data, "noise_type", "rician"),
-        getattr(settings.data, "noise_sigma", 0.1),
+    variant_segment = train_variant_segment(
+        settings, "dbrain", progressive_applies=False
     )
-    bvalue_segment = f"b{getattr(settings.data, 'bvalue', 2500)}"
-    vol_seg = f"{mode}_G{int(getattr(settings.data, 'shell_gradient_volumes', settings.data.num_volumes))}_K{k}"
-    _sub_seg = training_subset_checkpoint_segment(settings.train)
-    _path_mid = [bvalue_segment, f"2d_{vol_seg}"] + ([_sub_seg] if _sub_seg else [])
-    checkpoint_dir = os.path.join(
-        settings.train.checkpoint_dir,
-        *_path_mid,
-        noise_segment,
-        f"learning_rate_{settings.train.learning_rate}",
+    dirs = run_dirs(
+        settings,
+        dataset="dbrain",
+        vol_seg=f"2d_{_volume_path_segment(settings)}",
+        progressive_applies=False,
     )
-    os.makedirs(checkpoint_dir, exist_ok=True)
-    metrics_dir = os.path.join(
-        getattr(
-            settings.reconstruct, "metrics_dir", "drcnet_hybrid_rgs/metrics/dbrain"
-        ),
-        *_path_mid,
-        noise_segment,
-        f"learning_rate_{settings.train.learning_rate}",
-    )
+    checkpoint_dir = dirs.checkpoint
+    loss_dir = dirs.loss
+    metrics_dir = dirs.metrics
     os.makedirs(metrics_dir, exist_ok=True)
+    os.makedirs(loss_dir, exist_ok=True)
 
     train_set, _n_tot, _n_used = apply_training_patch_subset_from_train_block(
         train_set, settings.train
@@ -198,8 +207,15 @@ def main():
     metrics = metrics_roi = image_metrics = dti_metrics = None
     sec_per_epoch = None
     sec_per_volume = None
+    checkpoint_meta = None
+    train_dir_state = None
 
     if not args.skip_train:
+        train_dir_state = ensure_training_dir(
+            checkpoint_dir,
+            training_fingerprint(settings, runner="drcnet2d", dataset="dbrain"),
+            resume=args.resume,
+        )
         train_t0 = time.time()
         opt = torch.optim.Adam(model.parameters(), lr=settings.train.learning_rate)
         fit_model(
@@ -210,9 +226,7 @@ def main():
             num_epochs=int(getattr(settings.train, "num_epochs", 5)),
             device=device,
             checkpoint_dir=checkpoint_dir,
-            loss_dir=os.path.join(
-                "drcnet_hybrid_rgs/losses/2d_hybrid", f"b{settings.data.bvalue}"
-            ),
+            loss_dir=loss_dir,
             use_amp=getattr(settings.train, "use_amp", True),
             supervised_mode=bool(getattr(settings.train, "supervised", False)),
             cudnn_fast=cudnn_fast,
@@ -226,12 +240,7 @@ def main():
         ckpt = args.checkpoint or os.path.join(
             checkpoint_dir, "best_loss_checkpoint.pth"
         )
-        if os.path.isfile(ckpt):
-            try:
-                bundle = torch.load(ckpt, map_location=device, weights_only=False)
-            except TypeError:
-                bundle = torch.load(ckpt, map_location=device)
-            model.load_state_dict(bundle["model_state_dict"], strict=False)
+        checkpoint_meta = load_model_for_inference(model, ckpt, device)
         noisy_v = np.transpose(noisy_data.astype(np.float32), (3, 0, 1, 2))
         infer_t0 = time.time()
         if _is_rgs(settings):
@@ -244,7 +253,7 @@ def main():
                 n_context=int(getattr(settings.reconstruct, "n_context_samples", 4)),
                 target_channel=tc,
                 num_input=k,
-                seed=train_seed,
+                seed=resolve_inference_seed(settings),
                 pred_chunk_size=int(
                     getattr(
                         settings.reconstruct,
@@ -266,7 +275,7 @@ def main():
                 n_preds=int(settings.reconstruct.n_preds),
                 num_input=k,
                 target_channel=tc,
-                seed=train_seed,
+                seed=resolve_inference_seed(settings),
                 pred_chunk_size=int(
                     getattr(
                         settings.reconstruct,
@@ -340,6 +349,7 @@ def main():
             config={
                 "dataset": "dbrain",
                 "architecture": "drcnet_hybrid_rgs",
+                "checkpoint": checkpoint_meta,
                 "sampling_mode": mode,
                 "k_input": int(k),
                 "g_shell": int(
@@ -391,16 +401,24 @@ def main():
             "target_channel": int(tc),
             "window_policy": sampling_window_policy(mode),
         },
+        "variant_segment": variant_segment,
+        "train_dir_state": train_dir_state,
+        "checkpoint": checkpoint_meta,
         "inference_config": {
             "n_context_samples": int(
                 getattr(settings.reconstruct, "n_context_samples", 0)
             ),
             "n_preds": int(getattr(settings.reconstruct, "n_preds", 0)),
+            "seed": resolve_inference_seed(settings),
+            "mask_p": float(settings.reconstruct.mask_p),
         },
         "train_config": {
             "epochs": int(getattr(settings.train, "num_epochs", 0)),
             "batch_size": int(getattr(settings.train, "batch_size", 0)),
             "lr": float(getattr(settings.train, "learning_rate", 0.0)),
+            "seed": int(getattr(settings.train, "seed", 42)),
+            "mask_p": float(settings.train.mask_p),
+            "noise_seed": resolve_noise_seed(settings),
             "progressive_enabled": bool(
                 getattr(getattr(settings.train, "progressive", {}), "enabled", False)
             ),

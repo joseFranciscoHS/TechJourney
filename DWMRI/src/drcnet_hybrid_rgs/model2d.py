@@ -19,7 +19,10 @@ class DenoiserNet2D(nn.Module):
             nn.Conv2d(base_filters, output_channels, kernel_size=3, padding=1),
         )
 
-    def forward(self, x):
+    def forward(self, x, orientation_info=None):
+        del (
+            orientation_info
+        )  # Plain-CNN-2D has no FiLM; fit_model passes it for every backbone
         return self.body(x)
 
 

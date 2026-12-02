@@ -64,7 +64,7 @@ def fit_model(
         scheduler_state_dict,
         scaler_state_dict,
         best_loss,
-    ) = load_checkpoint(model, optimizer, latest_checkpoint, device, strict=False)
+    ) = load_checkpoint(model, optimizer, latest_checkpoint, device)
 
     if scheduler is not None and scheduler_state_dict is not None:
         scheduler.load_state_dict(scheduler_state_dict)

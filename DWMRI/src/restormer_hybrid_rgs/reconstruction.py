@@ -4,6 +4,7 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
+from utils.repro_seed import make_mask_generator
 from utils.sequential_windows import sequential_target_orders
 
 
@@ -46,6 +47,8 @@ def reconstruct_dwis(
     bvecs=None,
     bvals=None,
     target_slots=None,
+    seed=None,
+    generator=None,
 ):
     """
     Reconstruct full-size DWI data using sliding window approach.
@@ -141,6 +144,13 @@ def reconstruct_dwis(
                     z_start : z_start + patch_size,
                 ] += blend_weights
 
+    if generator is None:
+        generator = make_mask_generator(seed, data.device)
+    elif generator.device.type != data.device.type:
+        raise ValueError(
+            f"mask_generator_device_mismatch {generator.device} vs {data.device}"
+        )
+
     with torch.inference_mode():
         with tqdm(total=total_patches, desc="Processing spatial patches") as pbar:
             for x_start in x_positions:
@@ -167,6 +177,7 @@ def reconstruct_dwis(
                                         patch_size,
                                         dtype=torch.float32,
                                         device=patch.device,
+                                        generator=generator,
                                     )
                                     > mask_p
                                 ).float()
@@ -477,6 +488,7 @@ def reconstruct_dwis_sequential_sliding_k(
     pred_chunk_size=None,
     bvecs=None,
     bvals=None,
+    seed=None,
 ):
     """Sequential-K inference over the full shell.
 
@@ -500,6 +512,8 @@ def reconstruct_dwis_sequential_sliding_k(
     orders = sequential_target_orders(num_vols, num_input, target_channel)
     out = np.empty(tuple(data.shape), dtype=np.float32)
     filled = np.zeros((num_vols,), dtype=bool)
+    # One stream across windows, so edge and interior targets do not repeat one mask.
+    generator = make_mask_generator(seed, data.device)
     for order in orders:
         order_t = torch.from_numpy(np.ascontiguousarray(order))
         rec_win = reconstruct_dwis(
@@ -515,6 +529,7 @@ def reconstruct_dwis_sequential_sliding_k(
             bvecs=None if bvecs is None else np.asarray(bvecs)[order],
             bvals=None if bvals is None else np.asarray(bvals)[order],
             target_slots=(int(target_channel),),
+            generator=generator,
         )
         target = int(order[target_channel])
         out[target] = rec_win[target_channel]

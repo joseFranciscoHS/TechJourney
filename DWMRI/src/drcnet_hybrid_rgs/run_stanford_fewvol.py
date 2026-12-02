@@ -37,7 +37,7 @@ from drcnet_hybrid_rgs.run import (
     fit_progressive,
 )
 from utils import setup_logging
-from utils.checkpoint import load_checkpoint
+from utils.checkpoint import load_model_for_inference
 from utils.data import (
     StanfordDataLoader,
     compute_brain_mask,
@@ -50,7 +50,7 @@ from utils.metrics import (
     visualize_single_volume,
 )
 from utils.multi_gpu import create_multi_gpu_config_from_dict, setup_multi_gpu
-from utils.repro_seed import make_dataloader_generator
+from utils.repro_seed import make_dataloader_generator, resolve_inference_seed
 from utils.training_patch_subset import (
     apply_training_patch_subset_from_train_block,
     training_subset_checkpoint_segment,
@@ -448,13 +448,7 @@ def _run_stanford_fewvol_body(
     rec_model = _make_denoiser(
         settings, k_in if use_rgs else train_num_volumes, spatial_full
     )
-    rec_model, _, _, _, _, _ = load_checkpoint(
-        model=rec_model,
-        optimizer=None,
-        filename=best_ckpt,
-        device=rec_dev,
-        strict=False,
-    )
+    load_model_for_inference(rec_model, best_ckpt, rec_dev)
 
     if reconstruct_full:
         if use_rgs:
@@ -474,6 +468,7 @@ def _run_stanford_fewvol_body(
                 n_context=int(getattr(settings.reconstruct, "n_context_samples", 10)),
                 target_channel=int(getattr(settings.data, "target_channel", 9)),
                 num_input=k_in,
+                seed=resolve_inference_seed(settings),
             )
             reconstructed = np.transpose(rec_vxyz, (1, 2, 3, 0))
         else:
@@ -500,6 +495,7 @@ def _run_stanford_fewvol_body(
                 n_context=int(getattr(settings.reconstruct, "n_context_samples", 10)),
                 target_channel=int(getattr(settings.data, "target_channel", 9)),
                 num_input=k_in,
+                seed=resolve_inference_seed(settings),
             )
         else:
             raise ValueError(

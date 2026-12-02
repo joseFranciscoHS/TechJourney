@@ -175,15 +175,13 @@ def patched_run(monkeypatch):
         monkeypatch.setattr(run_mod, "DBrainDataLoader", lambda **_: case.loader())
         monkeypatch.setattr(
             run_mod,
-            "load_checkpoint",
-            lambda model, optimizer, filename, device: (
-                model,
-                optimizer,
-                0,
-                None,
-                None,
-                0.0,
-            ),
+            "load_model_for_inference",
+            lambda model, filename, device: {
+                "path": filename,
+                "epoch": 0,
+                "best_loss": 0.0,
+                "sha256": "0" * 64,
+            },
         )
 
         def _fake_reconstruct(**kw):

@@ -87,7 +87,7 @@ def fit_model(
         scheduler_state_dict,
         scaler_state_dict,
         best_loss,
-    ) = load_checkpoint(model, optimizer, latest_checkpoint, device, strict=False)
+    ) = load_checkpoint(model, optimizer, latest_checkpoint, device)
 
     # Restore scheduler state if it exists
     if scheduler is not None and scheduler_state_dict is not None:

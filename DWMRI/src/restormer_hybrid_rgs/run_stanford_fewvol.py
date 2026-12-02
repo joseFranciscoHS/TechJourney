@@ -37,7 +37,7 @@ from restormer_hybrid_rgs.run import (
     fit_progressive,
 )
 from utils import setup_logging
-from utils.checkpoint import load_checkpoint
+from utils.checkpoint import load_model_for_inference
 from utils.data import (
     StanfordDataLoader,
     compute_brain_mask,
@@ -50,7 +50,7 @@ from utils.metrics import (
     visualize_single_volume,
 )
 from utils.multi_gpu import create_multi_gpu_config_from_dict, setup_multi_gpu
-from utils.repro_seed import make_dataloader_generator
+from utils.repro_seed import make_dataloader_generator, resolve_inference_seed
 from utils.training_patch_subset import (
     apply_training_patch_subset_from_train_block,
     training_subset_checkpoint_segment,
@@ -436,13 +436,7 @@ def _run_stanford_fewvol_body(
 
     logging.info("Loading checkpoint for reconstruction...")
     rec_model = _make_model(settings, inp_ch)
-    rec_model, _, _, _, _, _ = load_checkpoint(
-        model=rec_model,
-        optimizer=None,
-        filename=best_ckpt,
-        device=rec_dev,
-        strict=False,
-    )
+    load_model_for_inference(rec_model, best_ckpt, rec_dev)
 
     if reconstruct_full:
         if use_rgs:
@@ -466,6 +460,7 @@ def _run_stanford_fewvol_body(
                 overlap=overlap,
                 use_amp=use_amp_rec,
                 pred_chunk_size=getattr(settings.reconstruct, "pred_chunk_size", None),
+                seed=resolve_inference_seed(settings),
             )
             reconstructed = np.transpose(rec_vxyz, (1, 2, 3, 0))
         else:
@@ -496,6 +491,7 @@ def _run_stanford_fewvol_body(
                 overlap=overlap,
                 use_amp=use_amp_rec,
                 pred_chunk_size=getattr(settings.reconstruct, "pred_chunk_size", None),
+                seed=resolve_inference_seed(settings),
             )
         else:
             raise ValueError(

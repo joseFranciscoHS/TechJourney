@@ -59,13 +59,16 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: mds2s_dbrain_final
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/mds2s/checkpoints/dbrain/bvalue_2500/num_volumes_60/noise_sigma_0.1/learning_rate_0.0001
   - id: drcnet_rgs_k16_s010
     label: DRCNet-Hybrid-RGS
     tables: [main_comparison, objective_controlled_ablation, sampling_ablations, 3d_vs_2d, sigma_sweep, film_ablation]
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_rgs_final
-    blocked_by: [seeded RGS inference, checkpoint fallback]
+    output_root: tmp/paper_final_k16_rerun_20260628T042410Z
+    checkpoint: tmp/paper_final_k16_rerun_20260628T042410Z/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
     note: local drcnet3d export denoised the seed-91022 noise realization
   - id: restormer_rgs_k16_s010
     label: Restormer-Hybrid-RGS
@@ -73,7 +76,8 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_rgs_final
-    blocked_by: [seeded RGS inference, checkpoint fallback]
+    output_root: tmp/paper_final_k16_rerun_20260628T042410Z
+    checkpoint: tmp/paper_final_k16_rerun_20260628T042410Z/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
     note: local restormer3d export denoised the seed-91022 noise realization
   - id: drcnet_supervised_s010
     label: DRCNet supervised
@@ -81,6 +85,7 @@ rows:
     sigma: 0.10
     status: pending_retrain
     job: drcnet_dbrain_supervised_upperbound_final
+    output_root: new
     blocked_by: [clean supervised targets]
   - id: restormer_supervised_s010
     label: Restormer supervised
@@ -88,6 +93,7 @@ rows:
     sigma: 0.10
     status: pending_retrain
     job: restormer_dbrain_supervised_upperbound_final
+    output_root: new
     blocked_by: [clean supervised targets]
 
   # --- tab:objective_controlled_ablation (DRCNet, K = 16) ---
@@ -97,21 +103,24 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_angular_only_k16_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain_angular_only/b2500/angular_rgs_G60_K15/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: drcnet_spatial_only
     label: DRCNet Spatial-Only
     tables: [objective_controlled_ablation]
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_spatial_only_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain_spatial_only/b2500/spatial_rgs_G60_K1/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: drcnet_seq_k16
     label: DRCNet Sequential Hybrid
     tables: [objective_controlled_ablation, sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_seq_k16_ablation
-    blocked_by: [checkpoint fallback]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/sequential_G60_K16/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
 
   # --- tab:sampling_ablations (sequential block + K sweep) ---
   - id: restormer_seq_k16
@@ -120,63 +129,72 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_seq_k16_ablation
-    blocked_by: [seeded RGS inference, checkpoint fallback]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/restormer_hybrid_rgs/checkpoints/dbrain/b2500/sequential_G60_K16/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: drcnet_rgs_k5
     label: DRCNet RGS K=5
     tables: [sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_k5_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K5/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: drcnet_rgs_k10
     label: DRCNet RGS K=10
     tables: [sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_k10_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K10/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: drcnet_rgs_k24
     label: DRCNet RGS K=24
     tables: [sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_k24_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K24/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: drcnet_rgs_k30
     label: DRCNet RGS K=30
     tables: [sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_k30_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K30/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: restormer_rgs_k5
     label: Restormer RGS K=5
     tables: [sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_k5_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K5/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: restormer_rgs_k10
     label: Restormer RGS K=10
     tables: [sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_k10_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K10/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: restormer_rgs_k24
     label: Restormer RGS K=24
     tables: [sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_k24_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K24/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: restormer_rgs_k30
     label: Restormer RGS K=30
     tables: [sampling_ablations]
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_k30_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K30/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
 
   # --- tab:3d_vs_2d (K = 16) ---
   - id: plain_cnn_2d_k16
@@ -185,13 +203,16 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_2d_rgs_k16_ablation
-    blocked_by: [Plain-CNN-2D TypeError with orientation_info]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/2d_rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
   - id: res_cnn_2d_k16
     label: Res-CNN-2D
     tables: [3d_vs_2d]
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_2d_rgs_k16_ablation
+    output_root: tmp/paper_final_k16_restormer2d_ablation
+    checkpoint: tmp/paper_final_k16_restormer2d_ablation/restormer_hybrid_rgs/checkpoints/dbrain/b2500/2d_rgs_G60_K16/_subset_f0p6/_bb_res_cnn_2d/noise_rician_sigma_0.1/learning_rate_0.00045
     blocked_by: [n_preds=12]
   - id: restormer_2d_k16
     label: Restormer-2D
@@ -199,6 +220,8 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_restormer2d_rgs_k16_ablation
+    output_root: tmp/paper_final_k16_restormer2d_ablation
+    checkpoint: tmp/paper_final_k16_restormer2d_ablation/restormer_hybrid_rgs/checkpoints/dbrain/b2500/2d_rgs_G60_K16/_subset_f0p6/_bb_restormer_2d/noise_rician_sigma_0.1/learning_rate_0.00045
     blocked_by: [n_preds=12]
   - id: restormer3d_large_k16
     label: Restormer3D (large)
@@ -206,6 +229,8 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_3d_large2M_k16
+    output_root: tmp/paper_final_k16_restormer3d_large
+    checkpoint: tmp/paper_final_k16_restormer3d_large/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045
     note: experiments/rerun_k16_restormer3d_large.sh
 
   # --- tab:sigma_sweep (FA for MP-PCA, DRCNet, Restormer) ---
@@ -242,42 +267,48 @@ rows:
     sigma: 0.05
     status: pending_lightning
     job: drcnet_dbrain_sigma_050_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.05/learning_rate_0.00045
   - id: drcnet_rgs_k16_s015
     label: DRCNet-Hybrid-RGS sigma=0.15
     tables: [sigma_sweep]
     sigma: 0.15
     status: pending_lightning
     job: drcnet_dbrain_sigma_150_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.15/learning_rate_0.00045
   - id: drcnet_rgs_k16_s020
     label: DRCNet-Hybrid-RGS sigma=0.20
     tables: [sigma_sweep]
     sigma: 0.20
     status: pending_lightning
     job: drcnet_dbrain_sigma_200_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/drcnet_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.2/learning_rate_0.00045
   - id: restormer_rgs_k16_s005
     label: Restormer-Hybrid-RGS sigma=0.05
     tables: [sigma_sweep]
     sigma: 0.05
     status: pending_lightning
     job: restormer_dbrain_sigma_050_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.05/learning_rate_0.00045
   - id: restormer_rgs_k16_s015
     label: Restormer-Hybrid-RGS sigma=0.15
     tables: [sigma_sweep]
     sigma: 0.15
     status: pending_lightning
     job: restormer_dbrain_sigma_150_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.15/learning_rate_0.00045
   - id: restormer_rgs_k16_s020
     label: Restormer-Hybrid-RGS sigma=0.20
     tables: [sigma_sweep]
     sigma: 0.20
     status: pending_lightning
     job: restormer_dbrain_sigma_200_ablation
-    blocked_by: [seeded RGS inference]
+    output_root: tmp/paper_final_k16_out
+    checkpoint: tmp/paper_final_k16_out/restormer_hybrid_rgs/checkpoints/dbrain/b2500/rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.2/learning_rate_0.00045
 
   # --- tab:film_ablation (FiLM q_t was built from the corrupted gradient table) ---
   - id: drcnet_film_k16
@@ -286,6 +317,7 @@ rows:
     sigma: 0.10
     status: pending_retrain
     job: drcnet_dbrain_rgs_film_conditioning
+    output_root: new
     blocked_by: [FiLM q_t from corrected gradient table]
   - id: restormer_film_k16
     label: Restormer FiLM
@@ -293,4 +325,5 @@ rows:
     sigma: 0.10
     status: pending_retrain
     job: restormer_dbrain_rgs_film_conditioning
+    output_root: new
     blocked_by: [FiLM q_t from corrected gradient table]

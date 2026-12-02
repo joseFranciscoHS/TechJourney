@@ -65,3 +65,24 @@ def make_dataloader_generator(seed: int) -> torch.Generator:
     g = torch.Generator()
     g.manual_seed(int(seed))
     return g
+
+
+def resolve_inference_seed(settings) -> int:
+    """Mask and context RNG for reconstruction. Falls back to the training seed."""
+    seed = getattr(settings.reconstruct, "seed", None)
+    return int(seed) if seed is not None else int(getattr(settings.train, "seed", 42))
+
+
+def resolve_noise_seed(settings) -> int:
+    """D-Brain noise draw. Falls back to the training seed, which is today's behavior."""
+    seed = getattr(settings.data, "noise_seed", None)
+    return int(seed) if seed is not None else int(getattr(settings.train, "seed", 42))
+
+
+def make_mask_generator(seed, device):
+    """Generator for ``torch.rand`` on ``device``. ``None`` keeps the global RNG."""
+    if seed is None:
+        return None
+    generator = torch.Generator(device=torch.device(device))
+    generator.manual_seed(int(seed))
+    return generator
