@@ -22,6 +22,7 @@ from paper_eval.dti_metrics import canonical_dti_fields, evaluate_dti_canonical
 from paper_eval.summarize_registry import _flatten
 from utils.data import invert_normalization
 from utils.noise import add_noise
+from utils.sequential_windows import SEQUENTIAL_WINDOW_POLICY
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "experiments" / "dbrain_dti_rows.yaml"
@@ -265,12 +266,32 @@ def test_run_metrics_row_accepts_canonical(tmp_path):
     assert read_run_metrics_row(row, REF_CFG, tmp_path)["fa_mae"] == 0.0252
 
 
+def test_run_metrics_row_accepts_clamped_sequential(tmp_path):
+    row = _metrics_row(
+        tmp_path,
+        CANONICAL,
+        manifest={
+            "seed": SEED_A,
+            "config": {
+                "sampling_mode": "sequential",
+                "window_policy": SEQUENTIAL_WINDOW_POLICY,
+            },
+        },
+    )
+    assert read_run_metrics_row(row, REF_CFG, tmp_path)["fa_mae"] == 0.0252
+
+
 @pytest.mark.parametrize(
     ("dti", "manifest", "match"),
     [
         ({"fa_mae": 0.0898, "md_mae": 4650.0}, None, "run_metrics_not_canonical"),
         ({**CANONICAL, "dti_roi_voxels": 506_453}, None, "run_metrics_roi_mismatch"),
         (CANONICAL, {"seed": SEED_B}, "run_metrics_seed_mismatch"),
+        (
+            CANONICAL,
+            {"seed": SEED_A, "config": {"sampling_mode": "sequential"}},
+            "run_metrics_stale_sequential",
+        ),
     ],
 )
 def test_run_metrics_row_rejects_invalid(tmp_path, dti, manifest, match):

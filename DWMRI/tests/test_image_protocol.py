@@ -16,6 +16,7 @@ from utils.eval_protocol import (
     primary_metrics,
     save_image_metrics,
 )
+from utils.sequential_windows import SEQUENTIAL_WINDOW_POLICY
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -277,6 +278,112 @@ def test_summarize_registry_labels_image_policy():
     assert current[0]["psnr_rescale"] == pytest.approx(
         image["variants"]["rescale_per_volume"]["full"]["psnr"]
     )
+
+
+def _write_collect_dir(root, name, sampling_mode, window_policy, psnr_roi):
+    out = root / name
+    out.mkdir()
+    payload = {"psnr": psnr_roi, "ssim": 0.5, "mse": 0.002}
+    (out / "metrics.json").write_text(json.dumps(payload), encoding="utf-8")
+    (out / "metrics_roi.json").write_text(json.dumps(payload), encoding="utf-8")
+    (out / "dti_metrics.json").write_text(
+        json.dumps(
+            {
+                "fa_mae": 0.2,
+                "md_mae": 1e-4,
+                "ad_mae": 1e-4,
+                "rd_mae": 1e-4,
+                "dti_protocol_version": 2,
+            }
+        ),
+        encoding="utf-8",
+    )
+    config = {"dataset": "dbrain", "sampling_mode": sampling_mode}
+    if window_policy is not None:
+        config["window_policy"] = window_policy
+    (out / "run_manifest.json").write_text(
+        json.dumps({"config": config}), encoding="utf-8"
+    )
+
+
+def test_collect_blanks_stale_sequential_rows(tmp_path):
+    collect = _load_collect()
+    _write_collect_dir(tmp_path, "seq_legacy", "sequential", None, 23.6)
+    _write_collect_dir(tmp_path, "seq_v2", "sequential", SEQUENTIAL_WINDOW_POLICY, 26.0)
+    _write_collect_dir(tmp_path, "rgs", "rgs", None, 26.93)
+    rows = {
+        Path(row["metrics_relpath"]).parts[0]: row
+        for row in collect._metric_rows(tmp_path)
+    }
+    assert rows["seq_legacy"]["psnr_roi"] is None
+    assert rows["seq_legacy"]["psnr"] is None
+    assert rows["seq_legacy"]["fa_mae"] is None
+    assert rows["seq_v2"]["psnr_roi"] == 26.0
+    assert rows["seq_v2"]["fa_mae"] == 0.2
+    assert rows["rgs"]["psnr_roi"] == 26.93
+    registry = tmp_path / "registry.jsonl"
+    registry.write_text(
+        "\n".join(
+            json.dumps(record)
+            for record in (
+                {
+                    "sampling_mode": "sequential",
+                    "sampling_config": {},
+                    "control_metrics": {"sec_per_volume": 3.7},
+                },
+                {
+                    "sampling_mode": "sequential",
+                    "sampling_config": {"window_policy": SEQUENTIAL_WINDOW_POLICY},
+                    "control_metrics": {"sec_per_volume": 4.1},
+                },
+                {
+                    "sampling_mode": "rgs",
+                    "sampling_config": {},
+                    "control_metrics": {"sec_per_volume": 34.1},
+                },
+            )
+        ),
+        encoding="utf-8",
+    )
+    registry_rows = collect._registry_rows(registry)
+    assert registry_rows[0]["sec_per_volume"] is None
+    assert registry_rows[1]["sec_per_volume"] == 4.1
+    assert registry_rows[2]["sec_per_volume"] == 34.1
+
+
+def test_summarize_registry_blanks_stale_sequential():
+    def record(sampling_mode, window_policy, psnr_roi, sec_per_volume):
+        config = {}
+        if window_policy is not None:
+            config["window_policy"] = window_policy
+        return {
+            "sampling_mode": sampling_mode,
+            "sampling_config": config,
+            "quality_metrics_full": {"psnr": psnr_roi},
+            "quality_metrics_roi": {"psnr": psnr_roi},
+            "control_metrics": {"sec_per_volume": sec_per_volume},
+            "dti_metrics": {
+                "fa_mae": 0.2,
+                "md_mae": 1e-4,
+                "dti_protocol_version": 2,
+            },
+        }
+
+    rows = _flatten(
+        [
+            record("sequential", None, 23.6, 3.7),
+            record("sequential", SEQUENTIAL_WINDOW_POLICY, 26.0, 4.1),
+            record("rgs", None, 26.93, 34.1),
+        ]
+    )
+    assert rows[0]["psnr_roi"] is None
+    assert rows[0]["sec_per_volume"] is None
+    assert rows[0]["fa_mae"] is None
+    assert rows[1]["psnr_roi"] == 26.0
+    assert rows[1]["sec_per_volume"] == 4.1
+    assert rows[1]["fa_mae"] == 0.2
+    assert rows[2]["psnr_roi"] == 26.93
+    assert rows[2]["sec_per_volume"] == 34.1
 
 
 def test_no_new_legacy_image_metric_paths():

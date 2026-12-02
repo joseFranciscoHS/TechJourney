@@ -14,8 +14,24 @@ if str(_REPO_SRC) not in sys.path:
 
 from paper_eval.dti_metrics import canonical_dti_fields  # noqa: E402
 from utils.eval_protocol import canonical_image_fields  # noqa: E402
+from utils.sequential_windows import is_stale_sequential  # noqa: E402
 
 logger = logging.getLogger(__name__)
+
+_STALE_SEQUENTIAL_METRIC_FIELDS = (
+    "psnr",
+    "ssim",
+    "mse",
+    "psnr_roi",
+    "ssim_roi",
+    "mse_roi",
+    "fa_mae",
+    "md_mae",
+    "ad_mae",
+    "rd_mae",
+    "psnr_rescale",
+    "psnr_roi_rescale",
+)
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
@@ -97,33 +113,35 @@ def _metric_rows(output_root: Path) -> list[dict[str, Any]]:
             if isinstance(run_manifest, dict)
             else None,
         )
-        rows.append(
-            {
-                "metrics_relpath": rel,
-                "method": _infer_method_from_path(rel),
-                "dataset": config.get("dataset"),
-                "dimensionality": config.get("dimensionality"),
-                "sampling_mode": config.get("sampling_mode"),
-                "k_input": config.get("k_input"),
-                "n_context_samples": config.get("n_context_samples"),
-                "n_preds": config.get("n_preds"),
-                "psnr": metrics.get("psnr"),
-                "ssim": metrics.get("ssim"),
-                "mse": metrics.get("mse"),
-                "psnr_roi": roi.get("psnr"),
-                "ssim_roi": roi.get("ssim"),
-                "mse_roi": roi.get("mse"),
-                "fa_mae": dti.get("fa_mae"),
-                "md_mae": dti.get("md_mae"),
-                "ad_mae": dti.get("ad_mae"),
-                "rd_mae": dti.get("rd_mae"),
-                "dti_protocol_version": dti.get("dti_protocol_version"),
-                "image_protocol_version": image["image_protocol_version"],
-                "image_postprocess": image["image_postprocess"],
-                "psnr_rescale": image["psnr_rescale"],
-                "psnr_roi_rescale": image["psnr_roi_rescale"],
-            }
-        )
+        row = {
+            "metrics_relpath": rel,
+            "method": _infer_method_from_path(rel),
+            "dataset": config.get("dataset"),
+            "dimensionality": config.get("dimensionality"),
+            "sampling_mode": config.get("sampling_mode"),
+            "k_input": config.get("k_input"),
+            "n_context_samples": config.get("n_context_samples"),
+            "n_preds": config.get("n_preds"),
+            "psnr": metrics.get("psnr"),
+            "ssim": metrics.get("ssim"),
+            "mse": metrics.get("mse"),
+            "psnr_roi": roi.get("psnr"),
+            "ssim_roi": roi.get("ssim"),
+            "mse_roi": roi.get("mse"),
+            "fa_mae": dti.get("fa_mae"),
+            "md_mae": dti.get("md_mae"),
+            "ad_mae": dti.get("ad_mae"),
+            "rd_mae": dti.get("rd_mae"),
+            "dti_protocol_version": dti.get("dti_protocol_version"),
+            "image_protocol_version": image["image_protocol_version"],
+            "image_postprocess": image["image_postprocess"],
+            "psnr_rescale": image["psnr_rescale"],
+            "psnr_roi_rescale": image["psnr_roi_rescale"],
+            "window_policy": config.get("window_policy"),
+        }
+        if is_stale_sequential(row["sampling_mode"], row["window_policy"]):
+            row.update(dict.fromkeys(_STALE_SEQUENTIAL_METRIC_FIELDS))
+        rows.append(row)
     return rows
 
 
@@ -133,27 +151,29 @@ def _registry_rows(registry_path: Path) -> list[dict[str, Any]]:
         ctrl = rec.get("control_metrics") or {}
         inf = rec.get("inference_config") or {}
         samp = rec.get("sampling_config") or {}
-        rows.append(
-            {
-                "exp_id": rec.get("exp_id"),
-                "job_id": rec.get("job_id"),
-                "recipe": rec.get("recipe"),
-                "status": rec.get("status"),
-                "dataset": rec.get("dataset"),
-                "architecture": rec.get("architecture"),
-                "dimensionality": rec.get("dimensionality"),
-                "sampling_mode": rec.get("sampling_mode"),
-                "k_input": samp.get("k_input"),
-                "g_shell": samp.get("g_shell"),
-                "n_context_samples": inf.get("n_context_samples"),
-                "n_preds": inf.get("n_preds"),
-                "n_params": ctrl.get("n_params"),
-                "sec_per_epoch": ctrl.get("sec_per_epoch"),
-                "sec_per_volume": ctrl.get("sec_per_volume"),
-                "peak_gpu_mem_mb": ctrl.get("peak_gpu_mem_mb"),
-                "duration_s": rec.get("duration_s"),
-            }
-        )
+        row = {
+            "exp_id": rec.get("exp_id"),
+            "job_id": rec.get("job_id"),
+            "recipe": rec.get("recipe"),
+            "status": rec.get("status"),
+            "dataset": rec.get("dataset"),
+            "architecture": rec.get("architecture"),
+            "dimensionality": rec.get("dimensionality"),
+            "sampling_mode": rec.get("sampling_mode"),
+            "k_input": samp.get("k_input"),
+            "g_shell": samp.get("g_shell"),
+            "window_policy": samp.get("window_policy"),
+            "n_context_samples": inf.get("n_context_samples"),
+            "n_preds": inf.get("n_preds"),
+            "n_params": ctrl.get("n_params"),
+            "sec_per_epoch": ctrl.get("sec_per_epoch"),
+            "sec_per_volume": ctrl.get("sec_per_volume"),
+            "peak_gpu_mem_mb": ctrl.get("peak_gpu_mem_mb"),
+            "duration_s": rec.get("duration_s"),
+        }
+        if is_stale_sequential(row["sampling_mode"], row["window_policy"]):
+            row["sec_per_volume"] = None
+        rows.append(row)
     return rows
 
 

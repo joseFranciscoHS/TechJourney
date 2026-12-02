@@ -155,7 +155,9 @@ def save_arm(
     np.savetxt(bvals_path, bvals[None, :], fmt="%g")
     np.savetxt(bvecs_path, bvecs.T, fmt="%.6f")
 
-    logging.info("Saved denoised arm '%s' to %s (npy + nifti + bvals/bvecs)", arm, out_dir)
+    logging.info(
+        "Saved denoised arm '%s' to %s (npy + nifti + bvals/bvecs)", arm, out_dir
+    )
     return {
         "npy": npy_path,
         "nifti": nii_path,

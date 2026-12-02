@@ -64,14 +64,27 @@ COLORS = {
     "DRCNet-Hybrid-RGS": "#d62728",
     "Restormer-Hybrid-RGS": "#9467bd",
 }
-MARKERS = {"MP-PCA": "o", "Patch2Self": "s", "MD-S2S": "^", "DRCNet-Hybrid-RGS": "D", "Restormer-Hybrid-RGS": "v"}
+MARKERS = {
+    "MP-PCA": "o",
+    "Patch2Self": "s",
+    "MD-S2S": "^",
+    "DRCNet-Hybrid-RGS": "D",
+    "Restormer-Hybrid-RGS": "v",
+}
 
 
 def plot_sigma() -> None:
     fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.6), dpi=200)
     ax = axes[0]
     for name, ys in SIGMA_PSNR.items():
-        ax.plot(SIGMA, ys, marker=MARKERS[name], color=COLORS[name], label=name, linewidth=1.6)
+        ax.plot(
+            SIGMA,
+            ys,
+            marker=MARKERS[name],
+            color=COLORS[name],
+            label=name,
+            linewidth=1.6,
+        )
     ax.set_xlabel(r"Rician noise level $\sigma$")
     ax.set_ylabel("PSNR-ROI (dB)")
     ax.set_xticks(SIGMA)
@@ -98,19 +111,36 @@ def plot_sigma() -> None:
     fig.tight_layout()
     # Keep legacy single-panel filename as PSNR-only for existing \includegraphics,
     # plus a two-panel asset used if tex is updated.
-    fig.savefig(OUT / "sigma_robustness_two_panel.png", dpi=300, bbox_inches="tight", facecolor="white")
+    fig.savefig(
+        OUT / "sigma_robustness_two_panel.png",
+        dpi=300,
+        bbox_inches="tight",
+        facecolor="white",
+    )
 
     # Legacy single-panel PSNR (all five methods, four points).
     fig2, ax2 = plt.subplots(figsize=(6.2, 3.8), dpi=200)
     for name, ys in SIGMA_PSNR.items():
-        ax2.plot(SIGMA, ys, marker=MARKERS[name], color=COLORS[name], label=name, linewidth=1.8)
+        ax2.plot(
+            SIGMA,
+            ys,
+            marker=MARKERS[name],
+            color=COLORS[name],
+            label=name,
+            linewidth=1.8,
+        )
     ax2.set_xlabel(r"Rician noise level $\sigma$")
     ax2.set_ylabel("PSNR-ROI (dB)")
     ax2.set_xticks(SIGMA)
     ax2.grid(True, alpha=0.3)
     ax2.legend(fontsize=8)
     fig2.tight_layout()
-    fig2.savefig(OUT / "sigma_robustness_psnr_roi.png", dpi=300, bbox_inches="tight", facecolor="white")
+    fig2.savefig(
+        OUT / "sigma_robustness_psnr_roi.png",
+        dpi=300,
+        bbox_inches="tight",
+        facecolor="white",
+    )
     plt.close(fig)
     plt.close(fig2)
 
@@ -118,8 +148,12 @@ def plot_sigma() -> None:
 def plot_k_sweep() -> None:
     fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.6), dpi=200)
     for name in K_PSNR:
-        axes[0].plot(K, K_PSNR[name], marker="o", color=COLORS[name], label=name, linewidth=1.8)
-        axes[1].plot(K, K_FA[name], marker="o", color=COLORS[name], label=name, linewidth=1.8)
+        axes[0].plot(
+            K, K_PSNR[name], marker="o", color=COLORS[name], label=name, linewidth=1.8
+        )
+        axes[1].plot(
+            K, K_FA[name], marker="o", color=COLORS[name], label=name, linewidth=1.8
+        )
     axes[0].set_xlabel(r"Input subset size $K$")
     axes[0].set_ylabel("PSNR-ROI (dB)")
     axes[0].set_xticks(K)
@@ -133,18 +167,24 @@ def plot_k_sweep() -> None:
     axes[1].legend(fontsize=8)
     axes[1].set_title("Tensor-domain vs $K$")
     fig.tight_layout()
-    fig.savefig(OUT / "k_sweep_two_panel.png", dpi=300, bbox_inches="tight", facecolor="white")
+    fig.savefig(
+        OUT / "k_sweep_two_panel.png", dpi=300, bbox_inches="tight", facecolor="white"
+    )
     # Also refresh single-panel PSNR legacy asset.
     fig2, ax2 = plt.subplots(figsize=(5.8, 3.6), dpi=200)
     for name in K_PSNR:
-        ax2.plot(K, K_PSNR[name], marker="o", color=COLORS[name], label=name, linewidth=1.8)
+        ax2.plot(
+            K, K_PSNR[name], marker="o", color=COLORS[name], label=name, linewidth=1.8
+        )
     ax2.set_xlabel(r"Input subset size $K$")
     ax2.set_ylabel("PSNR-ROI (dB)")
     ax2.set_xticks(K)
     ax2.grid(True, alpha=0.3)
     ax2.legend(fontsize=8)
     fig2.tight_layout()
-    fig2.savefig(OUT / "k_sweep_psnr_roi.png", dpi=300, bbox_inches="tight", facecolor="white")
+    fig2.savefig(
+        OUT / "k_sweep_psnr_roi.png", dpi=300, bbox_inches="tight", facecolor="white"
+    )
     plt.close(fig)
     plt.close(fig2)
 
@@ -158,19 +198,41 @@ def plot_pareto() -> None:
     }
     for label, psnr, sec, nparams, fam in PARETO:
         st = fam_style[fam]
-        ax.scatter(sec, psnr, s=70 if nparams is None else 40 + 40 * float(nparams), **st, zorder=3)
-        ax.annotate(label, (sec, psnr), textcoords="offset points", xytext=(6, 4), fontsize=7)
+        ax.scatter(
+            sec,
+            psnr,
+            s=70 if nparams is None else 40 + 40 * float(nparams),
+            **st,
+            zorder=3,
+        )
+        ax.annotate(
+            label, (sec, psnr), textcoords="offset points", xytext=(6, 4), fontsize=7
+        )
     ax.set_xscale("log")
     ax.set_xlabel("Inference time per volume (s, log scale)")
     ax.set_ylabel("PSNR-ROI (dB)")
     ax.grid(True, which="both", alpha=0.3)
     # Legend proxies
     for fam, st in fam_style.items():
-        ax.scatter([], [], label={"classical": "Classical / SS baselines", "hybrid3d": "Hybrid RGS 3D", "hybrid2d": "Hybrid RGS 2D"}[fam], **st)
+        ax.scatter(
+            [],
+            [],
+            label={
+                "classical": "Classical / SS baselines",
+                "hybrid3d": "Hybrid RGS 3D",
+                "hybrid2d": "Hybrid RGS 2D",
+            }[fam],
+            **st,
+        )
     ax.legend(fontsize=8, loc="lower left")
     ax.set_title("Accuracy–cost Pareto (D-Brain, $K=16$, $\\sigma=0.1$)")
     fig.tight_layout()
-    fig.savefig(OUT / "accuracy_cost_pareto.png", dpi=300, bbox_inches="tight", facecolor="white")
+    fig.savefig(
+        OUT / "accuracy_cost_pareto.png",
+        dpi=300,
+        bbox_inches="tight",
+        facecolor="white",
+    )
     plt.close(fig)
 
 
@@ -194,13 +256,28 @@ def plot_rgs_vs_sequential() -> None:
         coverage[xs] += 1
         target = start + k - 1
         for x in xs:
-            ax.add_patch(plt.Rectangle((x - 0.4, row), 0.8, 0.7, facecolor="#a6cee3", edgecolor="#333"))
-        ax.add_patch(plt.Rectangle((target - 0.4, row), 0.8, 0.7, facecolor="#e31a1c", edgecolor="#333"))
+            ax.add_patch(
+                plt.Rectangle(
+                    (x - 0.4, row), 0.8, 0.7, facecolor="#a6cee3", edgecolor="#333"
+                )
+            )
+        ax.add_patch(
+            plt.Rectangle(
+                (target - 0.4, row), 0.8, 0.7, facecolor="#e31a1c", edgecolor="#333"
+            )
+        )
     # under-covered ends
     for i, c in enumerate(coverage):
         if c == 0:
             ax.plot(i, -0.25, "x", color="black", markersize=8)
-    ax.text(0.02, 0.95, "Red = target slot\n× = never a target", transform=ax.transAxes, va="top", fontsize=7)
+    ax.text(
+        0.02,
+        0.95,
+        "Red = target slot\n× = never a target",
+        transform=ax.transAxes,
+        va="top",
+        fontsize=7,
+    )
 
     # RGS: random subsets; each index is target equally often over many draws
     ax = axes[1]
@@ -215,13 +292,33 @@ def plot_rgs_vs_sequential() -> None:
         target = idxs[-1]
         counts[target] += 1
         for x in idxs:
-            ax.add_patch(plt.Rectangle((x - 0.4, row), 0.8, 0.7, facecolor="#b2df8a", edgecolor="#333"))
-        ax.add_patch(plt.Rectangle((target - 0.4, row), 0.8, 0.7, facecolor="#e31a1c", edgecolor="#333"))
-    ax.text(0.02, 0.95, "Every direction can be\nthe target over training", transform=ax.transAxes, va="top", fontsize=7)
+            ax.add_patch(
+                plt.Rectangle(
+                    (x - 0.4, row), 0.8, 0.7, facecolor="#b2df8a", edgecolor="#333"
+                )
+            )
+        ax.add_patch(
+            plt.Rectangle(
+                (target - 0.4, row), 0.8, 0.7, facecolor="#e31a1c", edgecolor="#333"
+            )
+        )
+    ax.text(
+        0.02,
+        0.95,
+        "Every direction can be\nthe target over training",
+        transform=ax.transAxes,
+        va="top",
+        fontsize=7,
+    )
 
     fig.suptitle(r"Sampling coverage for fixed $K\ll G$ (schematic)", fontsize=11)
     fig.tight_layout()
-    fig.savefig(OUT / "rgs_vs_sequential_schematic.png", dpi=300, bbox_inches="tight", facecolor="white")
+    fig.savefig(
+        OUT / "rgs_vs_sequential_schematic.png",
+        dpi=300,
+        bbox_inches="tight",
+        facecolor="white",
+    )
     plt.close(fig)
 
 

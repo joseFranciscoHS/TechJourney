@@ -36,6 +36,7 @@ from utils.data import (
     normalize_spatial_dimensions_with_params,
 )
 from utils.eval_protocol import compute_roi_mask
+from utils.sequential_windows import is_stale_sequential
 
 STATUSES = ("ready", "pending_cpu", "pending_lightning", "pending_retrain")
 SOURCE_KINDS = ("array", "run_metrics")
@@ -228,12 +229,18 @@ def read_run_metrics_row(
         )
     manifest = path.with_name("run_manifest.json")
     if manifest.is_file():
-        seed = json.loads(manifest.read_text(encoding="utf-8")).get("seed")
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        seed = payload.get("seed")
         if seed is not None and int(seed) != int(ref_cfg["noise_seed"]):
             raise ValueError(
                 f"run_metrics_seed_mismatch {row['id']}: seed={seed} "
                 f"expected={ref_cfg['noise_seed']}"
             )
+        config = payload.get("config") or {}
+        if is_stale_sequential(
+            config.get("sampling_mode"), config.get("window_policy")
+        ):
+            raise ValueError(f"run_metrics_stale_sequential {row['id']}")
     return dti
 
 

@@ -94,7 +94,9 @@ def main() -> None:
     fig, axes = plt.subplots(3, n, figsize=(1.7 * n, 5.4), dpi=200)
     row_titles = ["DWI", "FA", "MD"]
     for j, (title, dwi, fa, md) in enumerate(panels):
-        axes[0, j].imshow(np.rot90(dwi), cmap="gray", vmin=dwi_clim[0], vmax=dwi_clim[1])
+        axes[0, j].imshow(
+            np.rot90(dwi), cmap="gray", vmin=dwi_clim[0], vmax=dwi_clim[1]
+        )
         axes[1, j].imshow(np.rot90(fa), cmap="gray", vmin=fa_clim[0], vmax=fa_clim[1])
         axes[2, j].imshow(np.rot90(md), cmap="gray", vmin=md_clim[0], vmax=md_clim[1])
         axes[0, j].set_title(title, fontsize=8)

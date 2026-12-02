@@ -60,14 +60,18 @@ def export_noisy(out_root: str, settings) -> dict:
     )
     vol_4d = invert_normalization(crop_01.astype(np.float64), norm_params)
     arm_dir = os.path.join(out_root, "noisy")
-    paths = save_arm(arm_dir, "noisy", vol_4d.astype(np.float32), affine, bvals, bvecs, nb0)
+    paths = save_arm(
+        arm_dir, "noisy", vol_4d.astype(np.float32), affine, bvals, bvecs, nb0
+    )
     # Also persist the normalized crop + norm_params for MP-PCA re-use.
     np.save(os.path.join(arm_dir, "noisy_norm_01.npy"), crop_01)
     np.save(
         os.path.join(arm_dir, "norm_params.npy"),
         np.asarray(norm_params, dtype=np.float64),
     )
-    logging.info("Exported noisy arm take_volumes=%d shape=%s", take_volumes, vol_4d.shape)
+    logging.info(
+        "Exported noisy arm take_volumes=%d shape=%s", take_volumes, vol_4d.shape
+    )
     return paths
 
 

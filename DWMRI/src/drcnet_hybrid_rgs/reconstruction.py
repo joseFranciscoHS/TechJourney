@@ -4,6 +4,8 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
+from utils.sequential_windows import sequential_target_orders
+
 
 def _orientation_info_from_order(order, bvecs, bvals, device, batch_size):
     if bvecs is None or bvals is None:
@@ -201,12 +203,11 @@ def reconstruct_dwis_sequential_sliding_k(
     bvals=None,
     objective_mode="hybrid",
 ):
-    """
-    Sequential-K inference over full shell G using sliding windows.
+    """Sequential-K inference over the full shell.
 
-    For each contiguous gradient window of size K, only the slot ``target_channel``
-    (typically K-1) is reconstructed. Outputs are written to the global shell
-    index corresponding to that slot.
+    Every gradient index is reconstructed once. The masked target stays at
+    ``target_channel``. Interior targets use the same window as training;
+    edge targets use the nearest window that contains them.
     """
     objective_mode = str(objective_mode).lower()
     if objective_mode != "hybrid":
@@ -234,9 +235,9 @@ def reconstruct_dwis_sequential_sliding_k(
     if pred_chunk_size < 1:
         raise ValueError(f"pred_chunk_size must be >= 1, got {pred_chunk_size}")
 
-    num_windows = num_vols - num_input + 1
+    orders = sequential_target_orders(num_vols, num_input, target_channel)
     sum_preds = np.zeros((num_vols, x_size, y_size, z_size), dtype=np.float32)
-    pred_counts = np.zeros((num_vols,), dtype=np.float32)
+    pred_counts = np.zeros((num_vols,), dtype=np.int64)
     data_dev = data_t.to(device)
     model.to(device)
     model.eval()
@@ -246,8 +247,7 @@ def reconstruct_dwis_sequential_sliding_k(
         mask_generator.manual_seed(int(seed))
 
     with torch.inference_mode():
-        for win_start in tqdm(range(num_windows), desc="Sequential-K windows"):
-            order = np.arange(win_start, win_start + num_input, dtype=np.int64)
+        for order in tqdm(orders, desc="Sequential-K targets"):
             stack = data_dev[order]
             global_target = int(order[target_channel])
             done = 0
@@ -269,16 +269,20 @@ def reconstruct_dwis_sequential_sliding_k(
                 )
                 out = model(inp_b, orientation_info=orientation_info).squeeze(1)
                 sum_preds[global_target] += out.sum(dim=0).detach().cpu().numpy()
-                pred_counts[global_target] += float(chunk)
+                pred_counts[global_target] += chunk
                 done += chunk
 
-    # Preserve edge channels not covered by target_channel windows.
-    out_full = data_t.detach().cpu().numpy().copy()
-    valid = pred_counts > 0
-    out_full[valid] = sum_preds[valid] / pred_counts[valid, None, None, None]
+    if not np.all(pred_counts == n_preds):
+        raise RuntimeError(
+            "sequential_coverage_incomplete "
+            f"counts={pred_counts.tolist()} n_preds={n_preds}"
+        )
+    reconstructed = sum_preds / float(n_preds)
     logging.info(
-        "Sequential-K reconstruction done. covered=%d/%d volumes",
-        int(np.sum(valid)),
+        "Sequential-K reconstruction done. volumes=%d min=%.4f max=%.4f mean=%.4f",
         num_vols,
+        float(reconstructed.min()),
+        float(reconstructed.max()),
+        float(reconstructed.mean()),
     )
-    return out_full
+    return reconstructed

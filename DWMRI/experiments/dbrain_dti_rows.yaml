@@ -111,7 +111,7 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: drcnet_dbrain_seq_k16_ablation
-    blocked_by: [sequential reconstruction fix]
+    blocked_by: [checkpoint fallback]
 
   # --- tab:sampling_ablations (sequential block + K sweep) ---
   - id: restormer_seq_k16
@@ -120,7 +120,7 @@ rows:
     sigma: 0.10
     status: pending_lightning
     job: restormer_dbrain_seq_k16_ablation
-    blocked_by: [sequential reconstruction fix]
+    blocked_by: [seeded RGS inference, checkpoint fallback]
   - id: drcnet_rgs_k5
     label: DRCNet RGS K=5
     tables: [sampling_ablations]

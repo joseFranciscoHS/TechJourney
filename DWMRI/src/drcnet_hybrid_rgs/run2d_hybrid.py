@@ -49,6 +49,7 @@ from utils.repro_seed import (
     make_dataloader_generator,
     set_seed,
 )
+from utils.sequential_windows import sampling_window_policy
 from utils.training_patch_subset import (
     apply_training_patch_subset_from_train_block,
     training_subset_checkpoint_segment,
@@ -353,6 +354,7 @@ def main():
                 ),
                 "n_preds": int(getattr(settings.reconstruct, "n_preds", 0)),
                 "dimensionality": "2d",
+                "window_policy": sampling_window_policy(mode),
             },
             metrics_policy=canonical_metrics_policy(
                 reference_name="clean_gt",
@@ -387,7 +389,7 @@ def main():
             ),
             "k_input": int(k),
             "target_channel": int(tc),
-            "window_policy": "sliding_last_target",
+            "window_policy": sampling_window_policy(mode),
         },
         "inference_config": {
             "n_context_samples": int(

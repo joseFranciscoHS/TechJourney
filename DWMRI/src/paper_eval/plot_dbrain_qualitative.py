@@ -95,7 +95,9 @@ def plot_qualitative(require_hybrids: bool) -> Path:
         loaded.append((arm, title, pack[0], pack[1], pack[2]))
 
     have = {a for a, *_ in loaded}
-    if require_hybrids and not {"drcnet3d", "restormer3d", "mds2s", "gt"}.issubset(have):
+    if require_hybrids and not {"drcnet3d", "restormer3d", "mds2s", "gt"}.issubset(
+        have
+    ):
         raise SystemExit(
             f"require-hybrids: need drcnet3d, restormer3d, mds2s, gt; have {sorted(have)}"
         )
@@ -121,13 +123,13 @@ def plot_qualitative(require_hybrids: bool) -> Path:
         err = np.abs(sl - ref_slice) if arm != "gt" else np.zeros_like(sl)
         if arm != "gt" and err_clim is None:
             # Shared error clim from noisy absolute error.
-            noisy_sl = next(v for a, _, v, *_ in loaded if a == "noisy")[:, :, z, dwi_idx]
+            noisy_sl = next(v for a, _, v, *_ in loaded if a == "noisy")[
+                :, :, z, dwi_idx
+            ]
             e0 = np.abs(noisy_sl - ref_slice)
             err_clim = (0.0, float(np.percentile(e0[np.isfinite(e0)], 98)))
         axes[0, j].imshow(np.rot90(sl), cmap="gray", vmin=clim[0], vmax=clim[1])
-        axes[1, j].imshow(
-            np.rot90(sl[ys, xs]), cmap="gray", vmin=clim[0], vmax=clim[1]
-        )
+        axes[1, j].imshow(np.rot90(sl[ys, xs]), cmap="gray", vmin=clim[0], vmax=clim[1])
         axes[2, j].imshow(
             np.rot90(err),
             cmap="magma",

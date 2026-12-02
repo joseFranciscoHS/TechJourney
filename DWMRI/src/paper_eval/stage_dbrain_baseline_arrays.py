@@ -41,7 +41,13 @@ P2S_NII = (
 )
 # TODO: tech debt — denoised.npy is post-protocol (per-volume rescaled); stage denoised_native.npy before using this arm for DTI or the DL->MP-PCA cascade
 MPPCA_NPY = (
-    ROOT / "tmp" / "paper_final_k16_out" / "baselines" / "mppca" / "dbrain" / "denoised.npy"
+    ROOT
+    / "tmp"
+    / "paper_final_k16_out"
+    / "baselines"
+    / "mppca"
+    / "dbrain"
+    / "denoised.npy"
 )
 
 TX, TY, TZ = 128, 128, 96
@@ -52,7 +58,9 @@ TAKE_VOLUMES = 66
 def _gradient_table():
     nii = "/teamspace/s3_folders/dwmri-dataset/D_BRAIN_b2500_6_60_14_HCP_nless.nii"
     bvecs = "/teamspace/s3_folders/dwmri-dataset/D_BRAIN_b2500_6_60_HCP_b_matrix.txt"
-    loader = DBrainDataLoader(nii_path=nii, bvecs_path=bvecs, bvalue=2500, noise_sigma=0.1)
+    loader = DBrainDataLoader(
+        nii_path=nii, bvecs_path=bvecs, bvalue=2500, noise_sigma=0.1
+    )
     gtab = loader.load_gradient_table()
     bvals = np.asarray(gtab.bvals)[:TAKE_VOLUMES]
     bvecs_arr = np.asarray(gtab.bvecs)[:TAKE_VOLUMES]

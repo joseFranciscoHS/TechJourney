@@ -53,6 +53,7 @@ from utils.repro_seed import (
     make_dataloader_generator,
     set_seed,
 )
+from utils.sequential_windows import sampling_window_policy
 from utils.training_patch_subset import (
     apply_training_patch_subset_from_train_block,
     training_subset_checkpoint_segment,
@@ -1013,6 +1014,10 @@ def main(
                         getattr(settings.reconstruct, "n_context_samples", 0)
                     ),
                     "n_preds": int(getattr(settings.reconstruct, "n_preds", 0)),
+                    "window_policy": sampling_window_policy(
+                        getattr(settings.data, "shell_sampling_mode", "sequential"),
+                        objective_mode,
+                    ),
                 },
                 metrics_policy=policy,
             )
@@ -1122,9 +1127,10 @@ def main(
                     )
                 ),
                 "target_channel": int(getattr(settings.data, "target_channel", 9)),
-                "window_policy": "sliding_last_target"
-                if objective_mode == "hybrid"
-                else f"{objective_mode}_target_policy",
+                "window_policy": sampling_window_policy(
+                    getattr(settings.data, "shell_sampling_mode", "sequential"),
+                    objective_mode,
+                ),
             },
             "objective_config": {
                 "mode": objective_mode,

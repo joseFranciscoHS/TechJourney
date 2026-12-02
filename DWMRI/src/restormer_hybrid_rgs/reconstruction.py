@@ -4,6 +4,8 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
+from utils.sequential_windows import sequential_target_orders
+
 
 def _orientation_info_from_order(order, bvecs, bvals, device, batch_size):
     if bvecs is None or bvals is None:
@@ -43,6 +45,7 @@ def reconstruct_dwis(
     pred_chunk_size=None,
     bvecs=None,
     bvals=None,
+    target_slots=None,
 ):
     """
     Reconstruct full-size DWI data using sliding window approach.
@@ -62,6 +65,9 @@ def reconstruct_dwis(
         use_amp: Use automatic mixed precision for reduced memory (default True)
         pred_chunk_size: if set, run mask passes in chunks of this batch size to limit
             GPU memory (outputs are summed; same normalization as full batch).
+        target_slots: volume indices to reconstruct. ``None`` reconstructs every
+            volume. Any index that was not requested is NaN, so a caller that
+            reads the wrong slot fails loudly.
 
     Returns:
         Reconstructed data of shape (Vols, X, Y, Z) as numpy array
@@ -88,6 +94,14 @@ def reconstruct_dwis(
         torch.cuda.empty_cache()
 
     num_vols, x_size, y_size, z_size = data.shape
+    if target_slots is None:
+        slots = list(range(num_vols))
+    else:
+        slots = [int(s) for s in target_slots]
+        if any(not 0 <= s < num_vols for s in slots):
+            raise ValueError(
+                f"target_slots out of range: {slots} for {num_vols} volumes"
+            )
     full_order = np.arange(num_vols, dtype=np.int64)
     stride = patch_size - overlap
 
@@ -141,7 +155,7 @@ def reconstruct_dwis(
                             .contiguous()
                         )
 
-                        for vol_idx in range(num_vols):
+                        for vol_idx in slots:
                             pred_sum_t = None
                             for start in range(0, n_preds, _chunk):
                                 bsz = min(_chunk, n_preds - start)
@@ -203,11 +217,17 @@ def reconstruct_dwis(
     reconstructed = sum_preds / (weight_map[np.newaxis, ...] * n_preds)
 
     reconstructed = reconstructed[:, :x_size, :y_size, :z_size]
+    if target_slots is not None:
+        missing = np.setdiff1d(np.arange(num_vols), np.asarray(slots, dtype=np.int64))
+        reconstructed[missing] = np.nan
 
+    logged = reconstructed[np.isfinite(reconstructed)]
+    if logged.size == 0:
+        logged = reconstructed
     logging.info(f"Reconstruction completed. Output shape: {reconstructed.shape}")
     logging.info(
-        f"Output stats - Min: {reconstructed.min():.4f}, "
-        f"Max: {reconstructed.max():.4f}, Mean: {reconstructed.mean():.4f}"
+        f"Output stats - Min: {logged.min():.4f}, "
+        f"Max: {logged.max():.4f}, Mean: {logged.mean():.4f}"
     )
 
     return reconstructed
@@ -458,15 +478,18 @@ def reconstruct_dwis_sequential_sliding_k(
     bvecs=None,
     bvals=None,
 ):
-    """
-    Sequential-K inference over full shell G using contiguous sliding windows.
+    """Sequential-K inference over the full shell.
+
+    Every gradient index is reconstructed once, and only its target slot is
+    evaluated inside each window. Interior targets use the training window;
+    edge targets use the nearest window that contains them.
     """
     if isinstance(data, np.ndarray):
         data = torch.from_numpy(data.astype(np.float32))
     else:
         data = data.float()
 
-    num_vols = data.shape[0]
+    num_vols = int(data.shape[0])
     if num_input > num_vols:
         raise ValueError(f"num_input K={num_input} exceeds shell size G={num_vols}")
     if not (0 <= target_channel < num_input):
@@ -474,21 +497,14 @@ def reconstruct_dwis_sequential_sliding_k(
             f"target_channel={target_channel} must be in [0, {num_input - 1}]"
         )
 
-    num_windows = num_vols - num_input + 1
-    data_cpu_np = data.detach().cpu().numpy()
-    counts_t = torch.zeros((num_vols,), dtype=torch.float32)
-    sums_t = torch.zeros_like(data, dtype=torch.float32)
-
-    window_orders = [
-        torch.arange(win_start, win_start + num_input, dtype=torch.long)
-        for win_start in range(num_windows)
-    ]
-
-    for order_t in window_orders:
-        x_win = data.index_select(0, order_t)
+    orders = sequential_target_orders(num_vols, num_input, target_channel)
+    out = np.empty(tuple(data.shape), dtype=np.float32)
+    filled = np.zeros((num_vols,), dtype=bool)
+    for order in orders:
+        order_t = torch.from_numpy(np.ascontiguousarray(order))
         rec_win = reconstruct_dwis(
             model=model,
-            data=x_win,
+            data=data.index_select(0, order_t),
             device=device,
             mask_p=mask_p,
             n_preds=n_preds,
@@ -496,26 +512,19 @@ def reconstruct_dwis_sequential_sliding_k(
             overlap=overlap,
             use_amp=use_amp,
             pred_chunk_size=pred_chunk_size,
-            bvecs=bvecs[order_t.detach().cpu().numpy()] if bvecs is not None else None,
-            bvals=bvals[order_t.detach().cpu().numpy()] if bvals is not None else None,
+            bvecs=None if bvecs is None else np.asarray(bvecs)[order],
+            bvals=None if bvals is None else np.asarray(bvals)[order],
+            target_slots=(int(target_channel),),
         )
-        global_target = int(order_t[target_channel].item())
-        sums_t[global_target] += torch.from_numpy(rec_win[target_channel]).to(
-            dtype=torch.float32
-        )
-        counts_t[global_target] += 1.0
+        target = int(order[target_channel])
+        out[target] = rec_win[target_channel]
+        filled[target] = True
 
-    out_full = data_cpu_np.copy()
-    counts_np = counts_t.detach().cpu().numpy()
-    sums_np = sums_t.detach().cpu().numpy()
-    valid = counts_np > 0
-    out_full[valid] = sums_np[valid] / counts_np[valid, None, None, None]
-    logging.info(
-        "Sequential-K reconstruction done. covered=%d/%d volumes",
-        int(np.sum(valid)),
-        num_vols,
-    )
-    return out_full
+    if not filled.all():
+        missing = np.where(~filled)[0].tolist()
+        raise RuntimeError(f"sequential_coverage_incomplete missing={missing}")
+    logging.info("Sequential-K reconstruction done. volumes=%d", num_vols)
+    return out
 
 
 def _create_blend_weights(patch_size, overlap):

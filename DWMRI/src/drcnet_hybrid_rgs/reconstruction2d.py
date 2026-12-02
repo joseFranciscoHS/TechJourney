@@ -8,6 +8,8 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
+from utils.sequential_windows import sequential_target_orders
+
 
 def reconstruct_dwis_rgs_2d(
     model,
@@ -124,7 +126,11 @@ def reconstruct_dwis_sequential_sliding_k_2d(
     pred_chunk_size=None,
     slice_chunk_size=None,
 ):
-    """Sequential-K 2D slice-wise reconstruction (same shell semantics as 3D)."""
+    """Sequential-K 2D reconstruction. Same shell orders as the 3D path.
+
+    Counts are per ``(volume, z)`` and the average divides by ``n_preds`` only,
+    so a slice chunk cannot scale the volume by ``1/Z``.
+    """
     if isinstance(data_vxyz, np.ndarray):
         data_t = torch.from_numpy(data_vxyz.astype(np.float32))
     else:
@@ -145,9 +151,9 @@ def reconstruct_dwis_sequential_sliding_k_2d(
     slice_chunk_size = int(slice_chunk_size)
     if slice_chunk_size < 1:
         raise ValueError(f"slice_chunk_size must be >= 1, got {slice_chunk_size}")
-    num_windows = v - num_input + 1
+    orders = sequential_target_orders(v, num_input, target_channel)
     sum_preds = np.zeros((v, x_size, y_size, z_size), dtype=np.float32)
-    pred_counts = np.zeros((v,), dtype=np.float32)
+    pred_counts = np.zeros((v, z_size), dtype=np.int64)
     data_dev = data_t.to(device)
     model.to(device)
     model.eval()
@@ -157,8 +163,7 @@ def reconstruct_dwis_sequential_sliding_k_2d(
         mask_generator.manual_seed(int(seed))
 
     with torch.inference_mode():
-        for win_start in tqdm(range(num_windows), desc="Sequential2D windows"):
-            order = np.arange(win_start, win_start + num_input, dtype=np.int64)
+        for order in tqdm(orders, desc="Sequential2D targets"):
             stack = data_dev[order]
             global_target = int(order[target_channel])
             for z_start in range(0, z_size, slice_chunk_size):
@@ -191,17 +196,18 @@ def reconstruct_dwis_sequential_sliding_k_2d(
                     out = out.reshape(pred_chunk, slice_chunk, x_size, y_size)
                     chunk_sum = out.sum(dim=0).permute(1, 2, 0).detach().cpu().numpy()
                     sum_preds[global_target, :, :, z_start:z_end] += chunk_sum
-                    pred_counts[global_target] += float(pred_chunk * slice_chunk)
+                    pred_counts[global_target, z_start:z_end] += pred_chunk
                     done += pred_chunk
 
-    out_full = data_t.detach().cpu().numpy().copy()
-    valid = pred_counts > 0
-    for i in np.where(valid)[0]:
-        c = pred_counts[i]
-        out_full[i] = sum_preds[i] / c
+    if not np.all(pred_counts == n_preds):
+        raise RuntimeError(
+            "sequential_coverage_incomplete "
+            f"counts_min={int(pred_counts.min())} counts_max={int(pred_counts.max())} "
+            f"n_preds={n_preds}"
+        )
+    reconstructed = sum_preds / float(n_preds)
     logging.info(
-        "Sequential2D reconstruction done. covered=%d/%d",
-        int(np.sum(valid)),
+        "Sequential2D reconstruction done. volumes=%d",
         v,
     )
-    return out_full
+    return reconstructed
