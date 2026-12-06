@@ -115,6 +115,8 @@ jobs:
   - dbrain.reconstruct.clip_to_range=true
   - --set
   - dbrain.reconstruct.compute_dti=true
+  - --set
+  - dbrain.reconstruct.n_context_samples=192
 - id: drcnet_dbrain_spatial_only_ablation
   recipe: objective_controlled_ablation
   cwd: null
@@ -159,6 +161,10 @@ jobs:
   - dbrain.reconstruct.clip_to_range=true
   - --set
   - dbrain.reconstruct.compute_dti=true
+  - --set
+  - dbrain.reconstruct.n_preds=192
+  - --set
+  - dbrain.reconstruct.pred_chunk_size=12
 - id: restormer_dbrain_rgs_final
   recipe: restormer_main
   cwd: null
@@ -493,6 +499,12 @@ jobs:
   - dbrain.reconstruct.images_dir=drcnet_hybrid_rgs/images/dbrain_supervised
   - --set
   - dbrain.reconstruct.compute_dti=true
+  - --set
+  - dbrain.reconstruct.mask_p=0.0
+  - --set
+  - dbrain.reconstruct.n_context_samples=192
+  - --set
+  - dbrain.reconstruct.n_preds=1
 - id: restormer_dbrain_supervised_upperbound_final
   recipe: supervised_upperbound
   cwd: null
@@ -537,6 +549,12 @@ jobs:
   - dbrain.reconstruct.images_dir=restormer_hybrid_rgs/images/dbrain_supervised
   - --set
   - dbrain.reconstruct.compute_dti=true
+  - --set
+  - dbrain.reconstruct.mask_p=0.0
+  - --set
+  - dbrain.reconstruct.n_context_samples=192
+  - --set
+  - dbrain.reconstruct.n_preds=1
 - id: drcnet_stanford_rgs_final
   recipe: drcnet_main
   cwd: null
@@ -699,6 +717,10 @@ jobs:
   - dbrain.reconstruct.clip_to_range=true
   - --set
   - dbrain.reconstruct.compute_dti=true
+  - --set
+  - dbrain.reconstruct.n_preds=192
+  - --set
+  - dbrain.reconstruct.pred_chunk_size=12
 - id: drcnet_dbrain_progressive_off_ablation
   recipe: progressive_vs_standard
   cwd: null
@@ -771,6 +793,10 @@ jobs:
   - dbrain.reconstruct.clip_to_range=true
   - --set
   - dbrain.reconstruct.compute_dti=true
+  - --set
+  - dbrain.reconstruct.n_preds=192
+  - --set
+  - dbrain.reconstruct.pred_chunk_size=12
 - id: restormer_dbrain_progressive_off_ablation
   recipe: progressive_vs_standard
   cwd: null
@@ -880,7 +906,7 @@ jobs:
       - --set
       - dbrain.reconstruct.mask_p=0.3
       - --set
-      - dbrain.reconstruct.n_preds=5
+      - dbrain.reconstruct.n_preds=12
       - --set
       - dbrain.reconstruct.n_context_samples=16
       - --set
@@ -924,7 +950,7 @@ jobs:
       - --set
       - dbrain.reconstruct.mask_p=0.3
       - --set
-      - dbrain.reconstruct.n_preds=5
+      - dbrain.reconstruct.n_preds=12
       - --set
       - dbrain.reconstruct.n_context_samples=16
       - --set
@@ -937,6 +963,56 @@ jobs:
       - dbrain.reconstruct.clip_to_range=true
       - --set
       - dbrain.reconstruct.compute_dti=true
+      - --set
+      - dbrain.reconstruct.slice_chunk_size=8
+- id: restormer_dbrain_3d_large2M_k16
+  recipe: capacity_scaling_3d
+  cwd: null
+  command:
+  - python
+  - -m
+  - restormer_hybrid_rgs.run
+  - --dataset
+  - dbrain
+  - --regime
+  - self_supervised
+  - --no-wandb
+  - --set
+  - dbrain.train.seed=91021
+  - --set
+  - dbrain.train.reproducible=true
+  - --set
+  - dbrain.train.subset_fraction=0.6
+  - --set
+  - dbrain.data.shell_sampling_mode=rgs
+  - --set
+  - dbrain.data.num_input_volumes=16
+  - --set
+  - dbrain.data.shell_gradient_volumes=60
+  - --set
+  - dbrain.data.target_channel=15
+  - --set
+  - dbrain.reconstruct.mask_p=0.3
+  - --set
+  - dbrain.reconstruct.n_preds=12
+  - --set
+  - dbrain.reconstruct.n_context_samples=16
+  - --set
+  - dbrain.reconstruct.metrics_roi_threshold=0.02
+  - --set
+  - dbrain.reconstruct.compute_dti=true
+  - --set
+  - dbrain.model.dim=24
+  - --set
+  - 'dbrain.model.num_blocks=[2,4,10]'
+  - --set
+  - 'dbrain.model.heads=[1,2,4]'
+  - --set
+  - dbrain.model.ffn_expansion_factor=2.66
+  - --set
+  - dbrain.model.num_refinement_blocks=4
+  - --set
+  - 'dbrain.train.progressive.stages=[{"patch_size":32,"batch_size":24,"epochs":120,"step":8},{"patch_size":24,"batch_size":24,"epochs":120,"step":6},{"patch_size":16,"batch_size":64,"epochs":120,"step":4}]'
 - id: drcnet_dbrain_k5_ablation
   recipe: k_sweep
   cwd: null

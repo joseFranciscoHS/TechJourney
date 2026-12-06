@@ -20,9 +20,9 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-12-01 (Tier 0b local cerrado: checkpoints, semilla de inferencia, rutas y Plain-CNN-2D) |
+| Última actualización | 2026-12-06 (Tier 0b parte B lista para Lightning: target limpio, 192 pases, generador de tandas) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | Tanda Lightning de las 29 filas (`experiments/dbrain_dti_rows.yaml` trae `output_root` y `checkpoint` por fila). Antes: `git pull` en un Studio con GPU, preflight CUDA y tres smokes `--skip-train` con `N_c=N_p=1`. MD-S2S σ=0.15 y 0.20 no tienen checkpoint bajo `tmp/` |
+| Meta inmediata | En un Studio con GPU: `git pull`, luego `STAGE=preflight`, `smoke`, `infer` y `retrain` de `experiments/tier0b_lightning.sh` (~32 GPU-h en T4; Restormer-large en L4). El mismo studio, pasado a CPU, corre `STAGE=post`. MD-S2S σ=0.15 y 0.20 se buscan en el preflight; si no hay checkpoint, la ola `retrain` los entrena |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | Generadas (arquitecturas Paper Banana, paneles cualitativos D-Brain, fixels Stanford) |
@@ -35,7 +35,7 @@ Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este do
 - **La Evaluación 2 (2026-11-29) cambió las prioridades.** La revisión de código encontró bugs de medición que invalidan todas las columnas FA/MD de D-Brain, la fila de MD-S2S, las filas "supervised" y la brecha secuencial vs RGS. **No correr Tier 1 ni MD-S2S en Lightning hasta cerrar Tier 0b**: los jobs heredarían los mismos bugs.
 - **Próxima acción sugerida (en orden):**
   1. **Local, sin GPU (Tier 0b, parte A):** gtab ExploreDTI corregida (`src/utils/gradients.py`). Stack DTI único y ROI = `Ω_ROI^eval` ya en los 7 brazos (`evaluate_dti_canonical`). Recálculo DTI por fila en `tmp/dti_v2/`. Protocolo de imagen v2 (clip principal, rescale en el apéndice) y fila *noisy input* en `tmp/image_v2/`. Parche de layout de MD-S2S hecho. Evaluación secuencial hecha (ventana clamped). Checkpoints estrictos, inferencia sembrada, rutas sin colisión y Plain-CNN-2D hechos.
-  2. **Commit + push `main`**, luego en **Lightning (Tier 0b, parte B):** re-inferir MD-S2S con `--checkpoint` y una pasada `--mc-dropout` en σ=0.10 (receta en la hoja de ruta, parte B; sustituye §7.2 del reporte MD-S2S), re-inferir Res-CNN-2D y Restormer-2D con `N_p=12`, re-correr (o quitar) las filas "supervised" con objetivos limpios, y exportar los arrays canónicos K16 y de Patch2Self.
+  2. **Lightning (Tier 0b, parte B):** el código local ya está listo. `experiments/tier0b_lightning.sh` arma las olas `preflight`, `smoke`, `infer`, `retrain` y `post`. Supervised entrena contra el target limpio con el canal visible. Toda fila híbrida hace 192 pases. `post` corre en CPU en el mismo studio y solo recalcula las filas de la tanda; la tabla final es la unión de `tmp/dti_v2/` (local) y `tmp/tier0b/dti_v2/`.
   3. **Manuscrito:** reescribir protocolo de evaluación y narrativa con los números corregidos (ver Evaluación 2 → impacto en el paper).
   4. Después: Tier 1 corregido y la propuesta S²-Hybrid (Tier 2).
 
@@ -214,6 +214,7 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-11-30 | `tier0b_mds2s_layout` | Layout de evaluación de MD-S2S, export nativo/físico, `--checkpoint` y `--mc-dropout` | Parte A en CPU; la re-inferencia queda en Lightning |
 | 2026-12-01 | `tier0b_sequential_eval` | Evaluación secuencial con ventana clamped, arreglo 1/Z en 2D y pases redundantes de Restormer, guarda de filas viejas | Parte A en CPU. En Lightning: re-inferir tras la semilla, igualar `N_p=192`, y re-entrenar el borde solo si el PSNR por subconjunto lo pide |
 | 2026-12-01 | `tier0b_checkpoints_seeds_paths` | Carga estricta, inferencia sembrada, `noise_seed`, rutas con guarda y Plain-CNN-2D | Parte A en CPU (251 passed, 6 omitidos; el ruido real es idéntico bit a bit). La tanda GPU es el paso siguiente |
+| 2026-12-06 | `tier_0b_lightning_readiness` | Target limpio, 192 pases, export de Plain-CNN-2D y generador de la tanda | Código y tests en local. La ejecución queda en Lightning |
 
 ## Changelog
 
@@ -233,3 +234,4 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-01 | **Evaluación secuencial.** Ventana clamped compartida (`utils/sequential_windows.py`): los G volúmenes se reconstruyen y el target sigue en el canal K-1. El 2D ya no divide por Z; Restormer ya no evalúa los K canales de la ventana. Colectores en blanco / `run_metrics_stale_sequential` si falta `window_policy=sliding_target_clamped_edges`. `consolidate_results.py` no alimenta las tablas. Tests: `test_sequential_reconstruction.py` (183 passed, 4 opt-in omitidos; las 3 regresiones fallan en el código anterior). El `.tex` espera Lightning. |
 | 2026-12-01 | **Re-runs secuenciales.** Si un job en GPU deja el número más exacto, se corre: re-inferir ambas filas secuenciales solo después de sembrar las máscaras de Restormer; igualar la comparación con `N_p=192` sobre el mismo checkpoint; re-entrenar el borde 0..K-2 con la ventana clamped únicamente si su PSNR-ROI mueve la conclusión. |
 | 2026-12-01 | **Checkpoints, semilla y rutas.** La reconstrucción ya no sigue con pesos aleatorios si falta el checkpoint o no coincide. La inferencia usa `reconstruct.seed` (default `train.seed`) y el ruido de D-Brain puede fijarse con `data.noise_seed`. Los ajustes del paper conservan su ruta; el resto gana un segmento `_var_`, y entrenar sobre pesos ajenos falla salvo `--resume`. Plain-CNN-2D entrena otra vez. Inventario con `output_root` por fila. 251 passed, 6 omitidos; el ruido real con `noise_seed=91021` es idéntico al flujo global. |
+| 2026-12-06 | **Tanda de Lightning lista, sin correr.** Supervised usa el target limpio y deja el canal visible (`mask_p=0`, 192×1). Plain-CNN-2D exporta su array. El manifest iguala 192 pases (`pred_chunk_size=12` si `n_preds` pasa de 12) e incluye Restormer-large. `paper_eval.tier0b_batch` emite las olas; `experiments/tier0b_lightning.sh` las corre. Dry-run local: 24 filas híbridas. 326 passed, 7 skipped. Los números v2 siguen pendientes del studio. |

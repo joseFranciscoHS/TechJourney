@@ -43,6 +43,7 @@ from utils.experiment_runtime import (
     gpu_peak_mem_mb,
     hardware_info,
     now_utc_iso,
+    validate_supervised_settings,
 )
 from utils.metrics import fully_compare_volumes, visualize_single_volume
 from utils.multi_gpu import create_multi_gpu_config_from_dict, setup_multi_gpu
@@ -169,6 +170,7 @@ def _dataset_kwargs(settings):
 def _training_sample_kwargs(settings):
     kw = _dataset_kwargs(settings)
     kw["sample_rng_seed"] = int(getattr(settings.train, "seed", 42))
+    kw["supervised"] = bool(getattr(settings.train, "supervised", False))
     return kw
 
 
@@ -410,6 +412,7 @@ def main(
 
     apply_output_root(settings, output_root)
     objective_mode = _validate_objective_settings(settings)
+    validate_supervised_settings(settings, dataset, supports_clean_target=True)
 
     train_seed = int(getattr(settings.train, "seed", 42))
     cudnn_fast = not bool(getattr(settings.train, "reproducible", False))

@@ -37,7 +37,7 @@ python -m restormer_hybrid_rgs.run2d_hybrid --dataset dbrain --regime self_super
   --set dbrain.data.shell_gradient_volumes=60 \
   --set dbrain.data.target_channel=15 \
   --set dbrain.reconstruct.mask_p=0.3 \
-  --set dbrain.reconstruct.n_preds=5 \
+  --set dbrain.reconstruct.n_preds=12 \
   --set dbrain.reconstruct.n_context_samples=16 \
   --set dbrain.reconstruct.metrics_roi_threshold=0.02 \
   --set dbrain.reconstruct.rescale_to_01=true \
@@ -65,7 +65,7 @@ python -m restormer_hybrid_rgs.run2d_hybrid --dataset dbrain --regime self_super
   --set dbrain.data.shell_gradient_volumes=60 \
   --set dbrain.data.target_channel=15 \
   --set dbrain.reconstruct.mask_p=0.3 \
-  --set dbrain.reconstruct.n_preds=5 \
+  --set dbrain.reconstruct.n_preds=12 \
   --set dbrain.reconstruct.n_context_samples=16 \
   --set dbrain.reconstruct.metrics_roi_threshold=0.02 \
   --set dbrain.reconstruct.rescale_to_01=true \

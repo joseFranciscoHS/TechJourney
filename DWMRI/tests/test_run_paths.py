@@ -170,12 +170,7 @@ def test_batch_rows_derive_lightning_checkpoint():
         if "checkpoint" not in row:
             continue
         job = manifest.get(row["job"])
-        if job is None:
-            assert row["checkpoint"].endswith(
-                "restormer_hybrid_rgs/checkpoints/dbrain/b2500/"
-                "rgs_G60_K16/_subset_f0p6/noise_rician_sigma_0.1/learning_rate_0.00045"
-            )
-            continue
+        assert job is not None, row["id"]
         cmd = [str(token) for token in job["command"]]
         module = cmd[cmd.index("-m") + 1]
         if module not in RUNNERS:
@@ -187,7 +182,7 @@ def test_batch_rows_derive_lightning_checkpoint():
         assert recorded.startswith(prefix)
         assert derived == recorded[len(prefix) :]
         checked += 1
-    assert checked == 23
+    assert checked == 24
 
 
 def test_maskp_jobs_get_distinct_segments():

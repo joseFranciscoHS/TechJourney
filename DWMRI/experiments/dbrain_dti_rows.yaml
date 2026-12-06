@@ -86,7 +86,6 @@ rows:
     status: pending_retrain
     job: drcnet_dbrain_supervised_upperbound_final
     output_root: new
-    blocked_by: [clean supervised targets]
   - id: restormer_supervised_s010
     label: Restormer supervised
     tables: [main_comparison]
@@ -94,7 +93,6 @@ rows:
     status: pending_retrain
     job: restormer_dbrain_supervised_upperbound_final
     output_root: new
-    blocked_by: [clean supervised targets]
 
   # --- tab:objective_controlled_ablation (DRCNet, K = 16) ---
   - id: drcnet_angular_only_k16
@@ -213,7 +211,6 @@ rows:
     job: restormer_dbrain_2d_rgs_k16_ablation
     output_root: tmp/paper_final_k16_restormer2d_ablation
     checkpoint: tmp/paper_final_k16_restormer2d_ablation/restormer_hybrid_rgs/checkpoints/dbrain/b2500/2d_rgs_G60_K16/_subset_f0p6/_bb_res_cnn_2d/noise_rician_sigma_0.1/learning_rate_0.00045
-    blocked_by: [n_preds=12]
   - id: restormer_2d_k16
     label: Restormer-2D
     tables: [3d_vs_2d]
@@ -222,7 +219,6 @@ rows:
     job: restormer_dbrain_restormer2d_rgs_k16_ablation
     output_root: tmp/paper_final_k16_restormer2d_ablation
     checkpoint: tmp/paper_final_k16_restormer2d_ablation/restormer_hybrid_rgs/checkpoints/dbrain/b2500/2d_rgs_G60_K16/_subset_f0p6/_bb_restormer_2d/noise_rician_sigma_0.1/learning_rate_0.00045
-    blocked_by: [n_preds=12]
   - id: restormer3d_large_k16
     label: Restormer3D (large)
     tables: [3d_vs_2d]
@@ -318,7 +314,6 @@ rows:
     status: pending_retrain
     job: drcnet_dbrain_rgs_film_conditioning
     output_root: new
-    blocked_by: [FiLM q_t from corrected gradient table]
   - id: restormer_film_k16
     label: Restormer FiLM
     tables: [film_ablation]
@@ -326,4 +321,3 @@ rows:
     status: pending_retrain
     job: restormer_dbrain_rgs_film_conditioning
     output_root: new
-    blocked_by: [FiLM q_t from corrected gradient table]

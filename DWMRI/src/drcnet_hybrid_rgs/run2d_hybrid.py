@@ -24,6 +24,7 @@ from drcnet_hybrid_rgs.reconstruction2d import (
     reconstruct_dwis_sequential_sliding_k_2d,
 )
 from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
+from paper_eval.export_denoised import maybe_export_denoised
 from utils import setup_logging
 from utils.checkpoint import load_model_for_inference
 from utils.data import DBrainDataLoader
@@ -43,6 +44,7 @@ from utils.experiment_runtime import (
     gpu_peak_mem_mb,
     hardware_info,
     now_utc_iso,
+    validate_supervised_settings,
 )
 from utils.repro_seed import (
     configure_cudnn,
@@ -126,6 +128,7 @@ def main():
         apply_overrides(full_settings, args.overrides)
     settings = full_settings.dbrain
     apply_output_root(settings, args.output_root)
+    validate_supervised_settings(settings, "dbrain", supports_clean_target=False)
 
     train_seed = int(getattr(settings.train, "seed", 42))
     cudnn_fast = not bool(getattr(settings.train, "reproducible", False))
@@ -292,6 +295,16 @@ def main():
         sec_per_volume = float(time.time() - infer_t0) / float(recon_xyzv.shape[-1])
         # Native output, before clip (DTI must see S(g)/S0).
         recon_xyzv_native = recon_xyzv
+        # Export before metrics so a metric failure cannot drop a finished inference.
+        maybe_export_denoised(
+            settings,
+            "dbrain",
+            args.job_id or "plain_cnn_2d",
+            recon_xyzv_native,
+            original_xyzv_b0,
+            data_loader,
+            take_volumes,
+        )
         roi_thr = getattr(settings.reconstruct, "metrics_roi_threshold", 0.02)
         image_metrics = evaluate_image_canonical(
             recon_xyzv_native,

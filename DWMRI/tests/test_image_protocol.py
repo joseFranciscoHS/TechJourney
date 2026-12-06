@@ -169,6 +169,9 @@ PRODUCERS = (
 )
 ALLOWED_LEGACY = {
     "src/paper_eval/cascade_mppca.py": "DL->MP-PCA cascade study, not a D-Brain table row",
+    "src/paper_eval/sequential_edge_report.py": (
+        "edge versus interior PSNR on one shared Omega_ROI^eval; not a table producer"
+    ),
 }
 
 

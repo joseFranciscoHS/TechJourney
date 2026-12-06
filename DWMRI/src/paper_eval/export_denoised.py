@@ -151,6 +151,7 @@ def save_arm(
     bvecs_path = os.path.join(out_dir, "bvecs")
 
     np.save(npy_path, vol_4d)
+    # TODO: tech debt — save_arm ignores save_denoised_nifti and always writes the NIfTI sidecar.
     save_nifti(nii_path, vol_4d, affine)
     np.savetxt(bvals_path, bvals[None, :], fmt="%g")
     np.savetxt(bvecs_path, bvecs.T, fmt="%.6f")

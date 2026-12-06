@@ -61,6 +61,29 @@ def apply_output_root(settings, output_root: Optional[str]) -> None:
     settings.reconstruct.images_dir = os.path.join(output_root, images_dir)
 
 
+def validate_supervised_settings(
+    settings, dataset: str, *, supports_clean_target: bool
+) -> bool:
+    """Supervised rows train on the clean phantom target with the target visible."""
+    if not bool(getattr(settings.train, "supervised", False)):
+        return False
+    if not supports_clean_target:
+        raise ValueError("supervised_not_supported_by_runner")
+    if dataset != "dbrain":
+        raise ValueError(f"supervised_requires_clean_reference dataset={dataset!r}")
+    objective = str(getattr(settings.train, "objective_mode", "hybrid")).lower()
+    if objective != "hybrid":
+        raise ValueError(
+            f"supervised_requires_hybrid_objective objective_mode={objective!r}"
+        )
+    mask_p = float(settings.reconstruct.mask_p)
+    if mask_p != 0.0:
+        raise ValueError(
+            f"supervised_requires_unmasked_inference reconstruct.mask_p={mask_p}"
+        )
+    return True
+
+
 def losses_dir_from_train_checkpoint_dir(train_checkpoint_dir: str) -> str:
     """Training-losses root parallel to ``settings.train.checkpoint_dir``.
 

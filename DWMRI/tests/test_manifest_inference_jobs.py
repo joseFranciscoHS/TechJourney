@@ -15,6 +15,9 @@ RESOLVED_BLOCKERS = (
     "seeded RGS inference",
     "checkpoint fallback",
     "Plain-CNN-2D TypeError",
+    "clean supervised targets",
+    "FiLM q_t from corrected gradient table",
+    "n_preds=12",
 )
 
 

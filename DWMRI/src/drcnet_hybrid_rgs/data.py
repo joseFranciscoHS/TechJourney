@@ -130,6 +130,7 @@ class TrainingDataSet(torch.utils.data.Dataset):
         sample_rng_seed: Optional[int] = None,
         bvecs: Optional[np.ndarray] = None,
         bvals: Optional[np.ndarray] = None,
+        supervised: bool = False,
     ):
         """
         Args:
@@ -181,6 +182,26 @@ class TrainingDataSet(torch.utils.data.Dataset):
         if clean_data is not None:
             clean_data_transposed = np.transpose(clean_data, (3, 0, 1, 2))
             logging.info(f"Clean data transposed to: {clean_data_transposed.shape}")
+
+        self.supervised = bool(supervised)
+        self.clean_transposed = None
+        if self.supervised:
+            if clean_data is None or clean_data.shape != data.shape:
+                clean_shape = None if clean_data is None else clean_data.shape
+                raise ValueError(
+                    "supervised_requires_clean_data "
+                    f"noisy={data.shape} clean={clean_shape}"
+                )
+            if (
+                shell_sampling_mode not in {"rgs", "sequential"}
+                or self.objective_mode != "hybrid"
+            ):
+                raise ValueError(
+                    "supervised_requires_hybrid "
+                    f"mode={shell_sampling_mode} objective={self.objective_mode}"
+                )
+            # (V, X, Y, Z), same order as data_transposed.
+            self.clean_transposed = clean_data_transposed
 
         if isinstance(patch_size, int):
             if shell_sampling_mode in {"rgs", "sequential"}:
@@ -341,9 +362,18 @@ class TrainingDataSet(torch.utils.data.Dataset):
             noisy_target_volume = window[0:1]
         elif self.shell_sampling_mode in {"rgs", "sequential"}:
             tc = self.target_channel
-            volume_masked = x_masked[tc] * mask.squeeze(0)
-            x_masked[tc] = volume_masked
-            noisy_target_volume = window[tc : tc + 1]
+            if self.supervised:
+                g = int(indices[tc])
+                mask = torch.ones_like(mask)
+                noisy_target_volume = torch.from_numpy(
+                    self.clean_transposed[
+                        g : g + 1, x : x + px, y : y + py, z : z + pz
+                    ].copy()
+                ).float()
+            else:
+                volume_masked = x_masked[tc] * mask.squeeze(0)
+                x_masked[tc] = volume_masked
+                noisy_target_volume = window[tc : tc + 1]
         else:
             volume_masked = x_masked[target_volume_idx] * mask.squeeze(0)
             x_masked[target_volume_idx] = volume_masked

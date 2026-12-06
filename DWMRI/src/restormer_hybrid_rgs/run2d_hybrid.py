@@ -46,6 +46,7 @@ from utils.experiment_runtime import (
     gpu_peak_mem_mb,
     hardware_info,
     now_utc_iso,
+    validate_supervised_settings,
 )
 from utils.metrics import fully_compare_volumes, visualize_single_volume
 from utils.repro_seed import (
@@ -172,6 +173,7 @@ def main():
     else:
         raise ValueError(f"Invalid dataset: {dataset}")
     apply_output_root(settings, args.output_root)
+    validate_supervised_settings(settings, dataset, supports_clean_target=False)
 
     train_seed = int(getattr(settings.train, "seed", 42))
     cudnn_fast = not bool(getattr(settings.train, "reproducible", False))
