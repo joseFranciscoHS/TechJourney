@@ -20,9 +20,9 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-12-06 (Tier 0b parte B lista para Lightning: target limpio, 192 pases, generador de tandas) |
+| Última actualización | 2026-12-07 (Tier 0b: compuertas en CPU; la L4 espera a que el NIfTI b2500 se pueda leer) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | En un Studio con GPU: `git pull`, luego `STAGE=preflight`, `smoke`, `infer` y `retrain` de `experiments/tier0b_lightning.sh` (~32 GPU-h en T4; Restormer-large en L4). El mismo studio, pasado a CPU, corre `STAGE=post`. MD-S2S σ=0.15 y 0.20 se buscan en el preflight; si no hay checkpoint, la ola `retrain` los entrena |
+| Meta inmediata | Reiniciar este studio en CPU hasta que abra `/teamspace/s3_folders/dwmri-dataset/D_BRAIN_b2500_6_60_14_HCP_nless.nii` (hoy errno 5) y la forma sea `(128, 128, 97, 66)`. Entonces enlazar `dbrain` y, en una sesión nueva con L4, seguir `.cursor/handoffs/2026-12-07_tier0b_gpu.md`: `STAGE=preflight`, `smoke`, `infer`, `retrain`, y `python -m paper_eval.tier0b_gates` después de cada ola. No encender la L4 mientras el NIfTI no lea |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | Generadas (arquitecturas Paper Banana, paneles cualitativos D-Brain, fixels Stanford) |
@@ -35,7 +35,7 @@ Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este do
 - **La Evaluación 2 (2026-11-29) cambió las prioridades.** La revisión de código encontró bugs de medición que invalidan todas las columnas FA/MD de D-Brain, la fila de MD-S2S, las filas "supervised" y la brecha secuencial vs RGS. **No correr Tier 1 ni MD-S2S en Lightning hasta cerrar Tier 0b**: los jobs heredarían los mismos bugs.
 - **Próxima acción sugerida (en orden):**
   1. **Local, sin GPU (Tier 0b, parte A):** gtab ExploreDTI corregida (`src/utils/gradients.py`). Stack DTI único y ROI = `Ω_ROI^eval` ya en los 7 brazos (`evaluate_dti_canonical`). Recálculo DTI por fila en `tmp/dti_v2/`. Protocolo de imagen v2 (clip principal, rescale en el apéndice) y fila *noisy input* en `tmp/image_v2/`. Parche de layout de MD-S2S hecho. Evaluación secuencial hecha (ventana clamped). Checkpoints estrictos, inferencia sembrada, rutas sin colisión y Plain-CNN-2D hechos.
-  2. **Lightning (Tier 0b, parte B):** el código local ya está listo. `experiments/tier0b_lightning.sh` arma las olas `preflight`, `smoke`, `infer`, `retrain` y `post`. Supervised entrena contra el target limpio con el canal visible. Toda fila híbrida hace 192 pases. `post` corre en CPU en el mismo studio y solo recalcula las filas de la tanda; la tabla final es la unión de `tmp/dti_v2/` (local) y `tmp/tier0b/dti_v2/`.
+  2. **Lightning (Tier 0b, parte B):** las compuertas ya están (`paper_eval.tier0b_gates`). Falta que el NIfTI b2500 se pueda leer; después, en L4, `experiments/tier0b_lightning.sh` corre `preflight`, `smoke`, `infer` y `retrain`, y el mismo studio en CPU corre `post`. Estado vivo en la sección "Tier 0b parte B: ejecución en Lightning".
   3. **Manuscrito:** reescribir protocolo de evaluación y narrativa con los números corregidos (ver Evaluación 2 → impacto en el paper).
   4. Después: Tier 1 corregido y la propuesta S²-Hybrid (Tier 2).
 
@@ -95,7 +95,20 @@ Parte A, local sin GPU:
 - [x] Hacer reproducible Plain-CNN-2D (`TypeError` con `orientation_info`). `DenoiserNet2D.forward` acepta el argumento y lo ignora. Test: `test_plain_cnn_2d.py` (humo de `fit_model` con los tres backbones 2D y recarga estricta).
 
 Parte B, Lightning (después de commit + push):
-- [ ] Re-inferir MD-S2S para σ ∈ {0.05, 0.10, 0.15, 0.20} con `--skip-train` (el layout ya está parcheado; esta receta sustituye §7.2 del reporte). En el inventario de Lightning (2026-12-01) hay checkpoint para σ=0.05 y σ=0.10 bajo `tmp/paper_final_k16_out/mds2s/`; **σ=0.15 y σ=0.20 no aparecen**. Hay que encontrarlos (`find /teamspace/studios -path '*mds2s*' -name '*.pth'`) o re-entrenarlos antes de este bucle. Desde `src/`, un checkpoint por σ, semilla 91021:
+
+#### Tier 0b parte B: ejecución en Lightning (estado vivo)
+
+Plan: `.cursor/plans/tier_0b_run_cuidadoso_c6eb0642.plan.md`. Retomar con `python -m paper_eval.tier0b_gates --stage status --root . --out tmp/tier0b`. El handoff `.cursor/handoffs/2026-12-07_tier0b_gpu.md` está en el disco de este studio; esa carpeta está en `.gitignore`, así que no viaja con el commit.
+
+- [x] Paso 1 (CPU, 2026-12-07): `uv sync`, pytest 342 passed / 9 skipped / 0 failed. Dry-run `infer` = 29 jobs (24 híbridas + `mds2s_s005/s010/s015/s020` + `mds2s_s010_mcdropout`). Dry-run `retrain` = 4 (`drcnet_supervised_s010`, `restormer_supervised_s010`, `drcnet_film_k16`, `restormer_film_k16`), sin entrenar MD-S2S. El NIfTI b2500 y su b-matrix responden `OSError [Errno 5]`; `dbrain` no se enlazó. `git push --dry-run origin main` falla: el studio no tiene GitHub conectado.
+- [x] Paso 2 (CPU): `src/paper_eval/tier0b_gates.py` y `tests/test_tier0b_gates.py` (17 passed, 1 skipped opt-in real).
+- [x] Paso 3 (CPU): plan copiado, este handoff y el commit de las compuertas. El push queda pendiente hasta conectar GitHub o hacerlo desde la laptop.
+- [ ] Paso 4 (L4): smoke, `tmp/tier0b/gates/smoke.json`, resumen: `<línea>`
+- [ ] Paso 5 (L4): infer, `tmp/tier0b/gates/infer.json`, horas: `<h>`, FAIL/WARN: `<ids>`
+- [ ] Paso 6 (L4): retrain, `tmp/tier0b/gates/retrain.json`, horas: `<h>`; L4 apagada a las `<hora>`
+- [ ] Paso 7-8 (CPU): post, `tmp/tier0b/gates/post.json`, tgz y push
+
+- [ ] Re-inferir MD-S2S para σ ∈ {0.05, 0.10, 0.15, 0.20} con `--skip-train` (el layout ya está parcheado; esta receta sustituye §7.2 del reporte). En este studio (2026-12-07) los cuatro checkpoints de `num_volumes_60` están en `src/mds2s/checkpoints/dbrain/...` (σ=0.05, 0.10, 0.15 y 0.20; el último directorio es `noise_sigma_0.2`). Van a la ola `infer`. `retrain` no entrena MD-S2S. Desde `src/`, un checkpoint por σ, semilla 91021:
 
 ```bash
 for s in 0.05 0.1 0.15 0.2; do
@@ -215,6 +228,7 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-01 | `tier0b_sequential_eval` | Evaluación secuencial con ventana clamped, arreglo 1/Z en 2D y pases redundantes de Restormer, guarda de filas viejas | Parte A en CPU. En Lightning: re-inferir tras la semilla, igualar `N_p=192`, y re-entrenar el borde solo si el PSNR por subconjunto lo pide |
 | 2026-12-01 | `tier0b_checkpoints_seeds_paths` | Carga estricta, inferencia sembrada, `noise_seed`, rutas con guarda y Plain-CNN-2D | Parte A en CPU (251 passed, 6 omitidos; el ruido real es idéntico bit a bit). La tanda GPU es el paso siguiente |
 | 2026-12-06 | `tier_0b_lightning_readiness` | Target limpio, 192 pases, export de Plain-CNN-2D y generador de la tanda | Código y tests en local. La ejecución queda en Lightning |
+| 2026-12-07 | `tier_0b_run_cuidadoso` (`.cursor/plans/tier_0b_run_cuidadoso_c6eb0642.plan.md`) | Compuertas `paper_eval.tier0b_gates` y arranque de la tanda en este studio | Sesión CPU hecha (pytest 342, dry-run 29+4). Bloqueado el NIfTI b2500 (errno 5) y el push (GitHub no conectado). GPU sin encender |
 
 ## Changelog
 
@@ -235,3 +249,4 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-01 | **Re-runs secuenciales.** Si un job en GPU deja el número más exacto, se corre: re-inferir ambas filas secuenciales solo después de sembrar las máscaras de Restormer; igualar la comparación con `N_p=192` sobre el mismo checkpoint; re-entrenar el borde 0..K-2 con la ventana clamped únicamente si su PSNR-ROI mueve la conclusión. |
 | 2026-12-01 | **Checkpoints, semilla y rutas.** La reconstrucción ya no sigue con pesos aleatorios si falta el checkpoint o no coincide. La inferencia usa `reconstruct.seed` (default `train.seed`) y el ruido de D-Brain puede fijarse con `data.noise_seed`. Los ajustes del paper conservan su ruta; el resto gana un segmento `_var_`, y entrenar sobre pesos ajenos falla salvo `--resume`. Plain-CNN-2D entrena otra vez. Inventario con `output_root` por fila. 251 passed, 6 omitidos; el ruido real con `noise_seed=91021` es idéntico al flujo global. |
 | 2026-12-06 | **Tanda de Lightning lista, sin correr.** Supervised usa el target limpio y deja el canal visible (`mask_p=0`, 192×1). Plain-CNN-2D exporta su array. El manifest iguala 192 pases (`pred_chunk_size=12` si `n_preds` pasa de 12) e incluye Restormer-large. `paper_eval.tier0b_batch` emite las olas; `experiments/tier0b_lightning.sh` las corre. Dry-run local: 24 filas híbridas. 326 passed, 7 skipped. Los números v2 siguen pendientes del studio. |
+| 2026-12-07 | **Compuertas de la tanda, sesión CPU.** `paper_eval.tier0b_gates` revisa protocolo v2, ROI 506452, 192 pases, semilla 91021, checkpoint del inventario, ventana secuencial, arrays de MD-S2S y el tgz. 342 passed, 9 skipped. Dry-run en el studio: infer 29, retrain 4; los checkpoints MD-S2S σ=0.15 y 0.20 sí están. El NIfTI b2500 no se puede abrir (errno 5), así que no hay `dbrain` ni L4. El push falla porque GitHub no está conectado en el studio. |

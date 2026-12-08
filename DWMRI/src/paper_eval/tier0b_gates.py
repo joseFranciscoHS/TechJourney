@@ -1,0 +1,775 @@
+"""Read-only gates for the Tier 0b Lightning waves.
+
+Each stage writes ``<out>/gates/<stage>.json`` and returns exit code 1 when any
+check is FAIL. ``status`` never fails: it reports driver progress so a new
+session can resume without re-running finished jobs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import gc
+import json
+import math
+import subprocess
+import tarfile
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Sequence
+
+import numpy as np
+
+from mds2s.evaluation import NATIVE_NPY
+from paper_eval.dbrain_dti_rows import (
+    array_dwi_native01,
+    load_inventory,
+    load_reference,
+)
+from paper_eval.dti_metrics import DTI_PROTOCOL_VERSION
+from paper_eval.tier0b_batch import (
+    EXPECTED_PASSES,
+    INVENTORY,
+    MDS2S_SIGMAS,
+    NOISE_SEED,
+    SMOKE_ROWS,
+    array_path,
+    build_wave,
+    load_manifest_jobs,
+    mds2s_id,
+)
+from utils.eval_protocol import IMAGE_PROTOCOL_VERSION
+from utils.sequential_windows import is_stale_sequential
+
+ROI_VOXELS = 506452
+ANCHOR_ROWS = ("drcnet_rgs_k16_s010",)
+BAND_DB = 3.0
+# TODO: tech debt — pre-fix PSNR-ROI (rescale, mixed N_p, unclamped sequential); a sanity band only.
+LEGACY_PSNR_ROI = {
+    "drcnet_rgs_k16_s010": 26.93,
+    "restormer_rgs_k16_s010": 23.43,
+    "drcnet_seq_k16": 23.60,
+    "restormer_seq_k16": 21.64,
+    "drcnet_spatial_only": 24.47,
+    "drcnet_rgs_k5": 26.46,
+    "drcnet_rgs_k10": 26.46,
+    "drcnet_rgs_k24": 26.92,
+    "drcnet_rgs_k30": 26.36,
+    "restormer_rgs_k5": 25.88,
+    "restormer_rgs_k10": 26.60,
+    "restormer_rgs_k24": 25.83,
+    "restormer_rgs_k30": 25.50,
+    "plain_cnn_2d_k16": 27.11,
+    "res_cnn_2d_k16": 26.44,
+    "restormer_2d_k16": 25.25,
+    "restormer3d_large_k16": 25.94,
+    "drcnet_rgs_k16_s005": 29.76,
+    "drcnet_rgs_k16_s015": 25.11,
+    "drcnet_rgs_k16_s020": 23.52,
+    "restormer_rgs_k16_s005": 27.19,
+    "restormer_rgs_k16_s015": 24.63,
+    "restormer_rgs_k16_s020": 23.02,
+    "drcnet_film_k16": 26.24,
+    "restormer_film_k16": 22.69,
+}
+NOISY_PSNR_ROI_CLIP = {0.05: 26.01, 0.10: 20.01, 0.15: 16.57, 0.20: 14.17}
+NOISY_FA_MAE = {0.05: 0.0237, 0.10: 0.0464, 0.15: 0.0667, 0.20: 0.0848}
+SUPERVISED_PAIRS = {
+    "drcnet_supervised_s010": "drcnet_rgs_k16_s010",
+    "restormer_supervised_s010": "restormer_rgs_k16_s010",
+}
+TWOD_ROWS = ("res_cnn_2d_k16", "restormer_2d_k16")
+COPY_ATOL = 1e-6
+# TODO: tech debt — retrain checkpoint layout under retrain_root not asserted, only fingerprint presence.
+FINGERPRINT = "train_fingerprint.json"
+
+
+@dataclass(frozen=True)
+class Check:
+    row: str
+    name: str
+    level: str
+    detail: str
+
+
+def _lookup(table: Dict[float, float], sigma: float) -> float:
+    for key, value in table.items():
+        if math.isclose(float(sigma), float(key)):
+            return float(value)
+    raise KeyError(sigma)
+
+
+def load_registry(path: Path) -> Dict[str, dict]:
+    """Last line per job_id wins; retries append, they never rewrite."""
+    last: Dict[str, dict] = {}
+    if not path.is_file():
+        return last
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        entry = json.loads(line)
+        last[str(entry["job_id"])] = entry
+    return last
+
+
+def registry_hours(path: Path) -> tuple[float, float]:
+    """Return (success_hours, failed_attempt_hours) from every registry line."""
+    grouped: Dict[str, List[dict]] = defaultdict(list)
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                entry = json.loads(line)
+                grouped[str(entry.get("job_id"))].append(entry)
+    success = 0.0
+    failed = 0.0
+    for entries in grouped.values():
+        for earlier in entries[:-1]:
+            failed += float(earlier.get("duration_s") or 0.0)
+        last = entries[-1]
+        duration = float(last.get("duration_s") or 0.0)
+        if last.get("status") == "success":
+            success += duration
+        else:
+            failed += duration
+    return success / 3600.0, failed / 3600.0
+
+
+def expected_passes(entry: dict) -> int:
+    """Same rule as ``tier0b_batch.passes_per_volume``, from registry fields."""
+    inf = entry["inference_config"]
+    mode = entry["sampling_mode"]
+    objective = entry["objective_mode"]
+    if mode == "sequential" or objective == "spatial":
+        return int(inf["n_preds"])
+    if objective == "angular":
+        return int(inf["n_context_samples"])
+    return int(inf["n_context_samples"]) * int(inf["n_preds"])
+
+
+def _base_id(job_id: str) -> str:
+    return job_id.removesuffix("__smoke")
+
+
+def check_driver_jobs(state: dict, expected_ids: Sequence[str]) -> List[Check]:
+    jobs = state.get("jobs") or {}
+    checks: List[Check] = []
+    for job_id in expected_ids:
+        status = (jobs.get(job_id) or {}).get("status")
+        if status != "succeeded":
+            checks.append(Check(job_id, "driver_status", "FAIL", f"status={status}"))
+        else:
+            checks.append(Check(job_id, "driver_status", "PASS", status))
+    return checks
+
+
+def check_hybrid_entry(
+    entry: dict,
+    row: dict,
+    *,
+    smoke: bool,
+    inventory_ckpt: Optional[Path],
+    roi_voxels: int,
+) -> List[Check]:
+    """FAIL protocol, passes, seed, checkpoint, window, and the anchor PSNR.
+
+    WARN the legacy band and any non-anchor row at or below the noisy input.
+    """
+    job_id = str(entry["job_id"])
+    base = _base_id(job_id)
+    checks: List[Check] = []
+
+    def add(name: str, level: str, detail: str) -> None:
+        checks.append(Check(job_id, name, level, detail))
+
+    if entry.get("status") != "success":
+        add("status", "FAIL", str(entry.get("status")))
+    image = entry.get("image_metrics") or {}
+    dti = entry.get("dti_metrics") or {}
+    if image.get("image_protocol_version") != IMAGE_PROTOCOL_VERSION:
+        add("image_protocol", "FAIL", str(image.get("image_protocol_version")))
+    if dti.get("dti_protocol_version") != DTI_PROTOCOL_VERSION:
+        add("dti_protocol", "FAIL", str(dti.get("dti_protocol_version")))
+    image_roi = image.get("roi_voxels")
+    dti_roi = dti.get("dti_roi_voxels")
+    if image_roi != roi_voxels or dti_roi != roi_voxels:
+        add(
+            "roi_voxels",
+            "FAIL",
+            f"image={image_roi} dti={dti_roi} expected={roi_voxels}",
+        )
+    want = 1 if smoke else EXPECTED_PASSES
+    got = expected_passes(entry)
+    if got != want:
+        add("passes", "FAIL", f"{got} != {want}")
+    if smoke:
+        inf = entry.get("inference_config") or {}
+        n_ctx = int(inf.get("n_context_samples", -1))
+        n_preds = int(inf.get("n_preds", -1))
+        if n_ctx != 1 or n_preds != 1:
+            add("smoke_passes", "FAIL", f"n_context_samples={n_ctx} n_preds={n_preds}")
+    noise = (entry.get("train_config") or {}).get("noise_seed")
+    if noise != NOISE_SEED:
+        add("noise_seed", "FAIL", str(noise))
+    if inventory_ckpt is not None:
+        got_path = (entry.get("checkpoint") or {}).get("path")
+        same = (
+            got_path is not None
+            and Path(got_path).resolve() == Path(inventory_ckpt).resolve()
+        )
+        if not same:
+            add("checkpoint", "FAIL", str(got_path))
+    sampling = entry.get("sampling_mode")
+    policy = (entry.get("sampling_config") or {}).get("window_policy")
+    if is_stale_sequential(sampling, policy):
+        add("window_policy", "FAIL", str(policy))
+    if not smoke and base in TWOD_ROWS:
+        inf = entry.get("inference_config") or {}
+        n_ctx = int(inf.get("n_context_samples", -1))
+        n_preds = int(inf.get("n_preds", -1))
+        if n_ctx != 16 or n_preds != 12:
+            add("twod_passes", "FAIL", f"n_context_samples={n_ctx} n_preds={n_preds}")
+    if base in SUPERVISED_PAIRS and not smoke:
+        inf = entry.get("inference_config") or {}
+        train = entry.get("train_config") or {}
+        if float(train.get("mask_p", -1)) != 0.0 or float(inf.get("mask_p", -1)) != 0.0:
+            add(
+                "mask_p",
+                "FAIL",
+                f"train={train.get('mask_p')} infer={inf.get('mask_p')}",
+            )
+        n_ctx = int(inf.get("n_context_samples", -1))
+        n_preds = int(inf.get("n_preds", -1))
+        if n_ctx != EXPECTED_PASSES or n_preds != 1:
+            add(
+                "supervised_passes",
+                "FAIL",
+                f"n_context_samples={n_ctx} n_preds={n_preds}",
+            )
+    psnr = (entry.get("quality_metrics_roi") or {}).get("psnr")
+    if psnr is None:
+        add("psnr_roi", "FAIL", "missing")
+    else:
+        psnr_f = float(psnr)
+        noisy = _lookup(NOISY_PSNR_ROI_CLIP, float(row["sigma"]))
+        if base in ANCHOR_ROWS and psnr_f <= noisy:
+            add("anchor_psnr", "FAIL", f"{psnr_f} <= {noisy}")
+        elif base not in ANCHOR_ROWS and psnr_f <= noisy:
+            add("below_noisy", "WARN", f"{psnr_f} <= {noisy}")
+        legacy = LEGACY_PSNR_ROI.get(base)
+        if legacy is not None and abs(psnr_f - legacy) > BAND_DB:
+            add("legacy_band", "WARN", f"{psnr_f} vs {legacy}")
+        seq_floor = LEGACY_PSNR_ROI.get("drcnet_seq_k16")
+        if base == "drcnet_seq_k16" and seq_floor is not None and psnr_f <= seq_floor:
+            add("seq_floor", "WARN", f"{psnr_f} <= {seq_floor}")
+    if not any(item.level in {"FAIL", "WARN"} for item in checks):
+        add("hybrid", "PASS", "ok")
+    return checks
+
+
+def check_supervised_gap(
+    supervised_id: str, sup_psnr: float, self_psnr: float
+) -> List[Check]:
+    if float(sup_psnr) < float(self_psnr):
+        return [
+            Check(
+                supervised_id,
+                "supervised_gap",
+                "WARN",
+                f"{sup_psnr} < {self_psnr}",
+            )
+        ]
+    return [
+        Check(supervised_id, "supervised_gap", "PASS", f"{sup_psnr} >= {self_psnr}")
+    ]
+
+
+def check_mds2s(out_root: Path, state: dict, sigma: float) -> List[Check]:
+    job_id = mds2s_id(sigma)
+    checks = check_driver_jobs(state, [job_id])
+    arr = array_path(out_root, job_id)
+    native = arr.parent / NATIVE_NPY
+    if not arr.is_file():
+        checks.append(Check(job_id, "array", "FAIL", str(arr)))
+    else:
+        checks.append(Check(job_id, "array", "PASS", str(arr)))
+    if not native.is_file():
+        checks.append(Check(job_id, "native_array", "FAIL", str(native)))
+    else:
+        checks.append(Check(job_id, "native_array", "PASS", str(native)))
+    return checks
+
+
+def check_array(path: Path, ref, *, row: str) -> List[Check]:
+    """FAIL if missing, wrong shape, non-finite, or b0 are not the clean GT."""
+    if not path.is_file():
+        return [Check(row, "array_missing", "FAIL", str(path))]
+    vol = np.load(path)
+    checks: List[Check] = []
+    if vol.shape != ref.gt_full01.shape:
+        checks.append(
+            Check(row, "array_shape", "FAIL", f"{vol.shape} != {ref.gt_full01.shape}")
+        )
+    if not np.isfinite(vol).all():
+        checks.append(Check(row, "array_finite", "FAIL", "non-finite values"))
+    if vol.shape == ref.gt_full01.shape and np.isfinite(vol).all():
+        try:
+            array_dwi_native01(path, ref)
+        except ValueError as exc:
+            checks.append(Check(row, "array_b0", "FAIL", str(exc)))
+    if not checks:
+        checks.append(Check(row, "array", "PASS", str(path)))
+    del vol
+    return checks
+
+
+def copied_volume_indices(arm_dwi: np.ndarray, noisy_dwi: np.ndarray) -> List[int]:
+    """Volume indices whose max absolute difference from the noisy input is tiny."""
+    if arm_dwi.shape != noisy_dwi.shape:
+        raise ValueError(f"copy_shape_mismatch {arm_dwi.shape} != {noisy_dwi.shape}")
+    copied = []
+    for index in range(arm_dwi.shape[-1]):
+        delta = np.max(np.abs(arm_dwi[..., index] - noisy_dwi[..., index]))
+        if float(delta) <= COPY_ATOL:
+            copied.append(index)
+    return copied
+
+
+def check_tgz(path: Path, *, row: str = "tgz") -> List[Check]:
+    if not path.is_file():
+        return [Check(row, "tgz_missing", "FAIL", str(path))]
+    with tarfile.open(path, "r:gz") as tar:
+        banned = [
+            name
+            for name in tar.getnames()
+            if name.endswith(".npy") or name.endswith(".nii.gz")
+        ]
+    if banned:
+        return [Check(row, "tgz_arrays", "FAIL", ",".join(banned[:5]))]
+    return [Check(row, "tgz_arrays", "PASS", "no arrays")]
+
+
+def check_fingerprints(retrain_root: Path) -> List[Check]:
+    if not retrain_root.is_dir():
+        return [Check("retrain", "fingerprint", "FAIL", f"missing {retrain_root}")]
+    found = list(retrain_root.rglob(FINGERPRINT))
+    if not found:
+        return [Check("retrain", "fingerprint", "FAIL", f"no {FINGERPRINT}")]
+    return [Check("retrain", "fingerprint", "PASS", str(len(found)))]
+
+
+def _counts(checks: Iterable[Check]) -> Dict[str, int]:
+    counts = Counter(item.level for item in checks)
+    return {"PASS": counts["PASS"], "WARN": counts["WARN"], "FAIL": counts["FAIL"]}
+
+
+def _git_head(root: Path) -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=root, text=True
+        ).strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return "unknown"
+
+
+def _load_state(path: Path) -> dict:
+    if not path.is_file():
+        return {"jobs": {}}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _wave_jobs(root: Path, wave: str) -> List[dict]:
+    inv = load_inventory(root / INVENTORY)
+    jobs = load_manifest_jobs(root / "experiments" / "paper_manifest_final.yaml")
+    return build_wave(
+        wave,
+        inv,
+        jobs,
+        data_root=root,
+        out_root=root / "tmp" / "tier0b_gate_probe" / wave,
+        exp_id=f"tier0b_{wave}",
+        src_root=root / "src",
+        require_checkpoints=False,
+    )
+
+
+def _rows_by_id(root: Path) -> Dict[str, dict]:
+    inv = load_inventory(root / INVENTORY)
+    return {row["id"]: row for row in inv["rows"]}
+
+
+def _inventory_ckpt(root: Path, row: dict) -> Optional[Path]:
+    rel = row.get("checkpoint")
+    if not rel:
+        return None
+    return (root / rel / "best_loss_checkpoint.pth").resolve()
+
+
+def _try_reference(root: Path):
+    inv = load_inventory(root / INVENTORY)
+    try:
+        return load_reference(inv["reference"], root), inv, None
+    except (OSError, ValueError) as exc:
+        return None, inv, str(exc)
+
+
+def _hybrid_checks_for_wave(
+    root: Path, out: Path, wave: str, *, smoke: bool
+) -> List[Check]:
+    checks: List[Check] = []
+    try:
+        emitted = _wave_jobs(root, wave)
+    except (OSError, ValueError, FileNotFoundError) as exc:
+        return [Check(wave, "wave_build", "FAIL", str(exc))]
+    state = _load_state(out / wave / "driver_state.json")
+    checks.extend(check_driver_jobs(state, [job["id"] for job in emitted]))
+    registry = load_registry(out / wave / "registry.jsonl")
+    rows = _rows_by_id(root)
+    inv = load_inventory(root / INVENTORY)
+    roi = int(inv["reference"]["roi_voxels"])
+    if roi != ROI_VOXELS:
+        checks.append(
+            Check("reference", "roi_constant", "FAIL", f"{roi} != {ROI_VOXELS}")
+        )
+    for job in emitted:
+        job_id = job["id"]
+        if job_id.startswith("mds2s_"):
+            continue
+        entry = registry.get(job_id)
+        if entry is None:
+            checks.append(Check(job_id, "registry", "FAIL", "missing registry line"))
+            continue
+        base = _base_id(job_id)
+        row = rows[base]
+        checks.extend(
+            check_hybrid_entry(
+                entry,
+                row,
+                smoke=smoke,
+                inventory_ckpt=_inventory_ckpt(root, row),
+                roi_voxels=roi,
+            )
+        )
+    return checks
+
+
+def _mds2s_ids() -> List[str]:
+    ids = [mds2s_id(sigma) for sigma in MDS2S_SIGMAS]
+    ids.append(mds2s_id(0.1) + "_mcdropout")
+    return ids
+
+
+def _array_checks(root: Path, paths: Sequence[Path], row: str) -> List[Check]:
+    ref, _inv, error = _try_reference(root)
+    if ref is None:
+        return [Check(row, "reference", "FAIL", str(error))]
+    checks: List[Check] = []
+    for path in paths:
+        checks.extend(check_array(path, ref, row=row))
+        gc.collect()
+    return checks
+
+
+def build_status(root: Path, out: Path) -> dict:
+    waves = {}
+    for wave in ("smoke", "infer", "retrain"):
+        state_path = out / wave / "driver_state.json"
+        if not state_path.is_file():
+            waves[wave] = "not_started"
+            continue
+        state = _load_state(state_path)
+        waves[wave] = dict(
+            Counter(
+                (entry.get("status") or "pending")
+                for entry in (state.get("jobs") or {}).values()
+            )
+        )
+    gate_dir = out / "gates"
+    gates = (
+        sorted(path.name for path in gate_dir.glob("*.json"))
+        if gate_dir.is_dir()
+        else []
+    )
+    return _payload("status", root, [], extra={"waves": waves, "gate_files": gates})
+
+
+def build_smoke(root: Path, out: Path) -> dict:
+    checks = _hybrid_checks_for_wave(root, out, "smoke", smoke=True)
+    for row_id in SMOKE_ROWS:
+        job_id = f"{row_id}__smoke"
+        checks.extend(_array_checks(root, [array_path(out / "smoke", job_id)], job_id))
+    return _payload("smoke", root, checks, registry=out / "smoke" / "registry.jsonl")
+
+
+def build_infer(root: Path, out: Path) -> dict:
+    checks = _hybrid_checks_for_wave(root, out, "infer", smoke=False)
+    state = _load_state(out / "infer" / "driver_state.json")
+    for sigma in MDS2S_SIGMAS:
+        checks.extend(check_mds2s(out / "infer", state, sigma))
+    dropout_id = mds2s_id(0.1) + "_mcdropout"
+    checks.extend(check_driver_jobs(state, [dropout_id]))
+    dropout = array_path(out / "infer", dropout_id)
+    if not dropout.is_file() or not (dropout.parent / NATIVE_NPY).is_file():
+        checks.append(Check(dropout_id, "array", "FAIL", str(dropout)))
+    else:
+        checks.append(Check(dropout_id, "array", "PASS", str(dropout)))
+    return _payload("infer", root, checks, registry=out / "infer" / "registry.jsonl")
+
+
+def build_retrain(root: Path, out: Path) -> dict:
+    checks = _hybrid_checks_for_wave(root, out, "retrain", smoke=False)
+    checks.extend(check_fingerprints(out / "retrain" / "retrain_root"))
+    registry = load_registry(out / "retrain" / "registry.jsonl")
+    infer_registry = load_registry(out / "infer" / "registry.jsonl")
+    for supervised_id, self_id in SUPERVISED_PAIRS.items():
+        sup = registry.get(supervised_id) or {}
+        base = infer_registry.get(self_id) or {}
+        sup_psnr = (sup.get("quality_metrics_roi") or {}).get("psnr")
+        self_psnr = (base.get("quality_metrics_roi") or {}).get("psnr")
+        if sup_psnr is None or self_psnr is None:
+            checks.append(
+                Check(supervised_id, "supervised_gap", "WARN", "missing psnr")
+            )
+        else:
+            checks.extend(check_supervised_gap(supervised_id, sup_psnr, self_psnr))
+    return _payload(
+        "retrain", root, checks, registry=out / "retrain" / "registry.jsonl"
+    )
+
+
+def _read_csv(path: Path) -> List[dict]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def build_post(root: Path, out: Path) -> dict:
+    checks: List[Check] = []
+    inv = load_inventory(root / INVENTORY)
+    expected = [
+        row["id"]
+        for row in inv["rows"]
+        if row["status"] in {"pending_lightning", "pending_retrain"}
+    ]
+    promoted_path = out / "promoted_rows.txt"
+    promoted = []
+    if promoted_path.is_file():
+        promoted = [item for item in promoted_path.read_text().split(",") if item]
+    else:
+        checks.append(Check("promoted_rows", "promoted_rows", "FAIL", "missing"))
+    if set(promoted) != set(expected):
+        missing = sorted(set(expected) - set(promoted))
+        extra = sorted(set(promoted) - set(expected))
+        checks.append(
+            Check(
+                "promoted_rows",
+                "promoted_rows",
+                "FAIL",
+                f"missing={missing} extra={extra}",
+            )
+        )
+    else:
+        checks.append(
+            Check("promoted_rows", "promoted_rows", "PASS", str(len(promoted)))
+        )
+    image_ids = [mds2s_id(sigma) for sigma in MDS2S_SIGMAS]
+    image_path = out / "promoted_image_rows.txt"
+    image_rows = []
+    if image_path.is_file():
+        image_rows = [item for item in image_path.read_text().split(",") if item]
+    if set(image_rows) != set(image_ids):
+        checks.append(
+            Check("promoted_image_rows", "promoted_image_rows", "FAIL", str(image_rows))
+        )
+    else:
+        checks.append(
+            Check(
+                "promoted_image_rows",
+                "promoted_image_rows",
+                "PASS",
+                str(len(image_rows)),
+            )
+        )
+    csv_path = out / "dti_v2" / "dbrain_dti_rows.csv"
+    by_id: Dict[str, dict] = {}
+    if not csv_path.is_file():
+        checks.append(Check("dti_csv", "dti_csv", "FAIL", str(csv_path)))
+    else:
+        by_id = {row["id"]: row for row in _read_csv(csv_path)}
+        for row_id in expected:
+            record = by_id.get(row_id)
+            if record is None:
+                checks.append(Check(row_id, "dti_row", "FAIL", "missing csv row"))
+                continue
+            roi = int(float(record["dti_roi_voxels"]))
+            version = int(float(record["dti_protocol_version"]))
+            corr_exp = float(record["noise_corr_expected"])
+            corr_alt = float(record["noise_corr_alt"])
+            if (
+                roi != ROI_VOXELS
+                or version != DTI_PROTOCOL_VERSION
+                or not corr_exp > corr_alt
+            ):
+                checks.append(
+                    Check(
+                        row_id,
+                        "dti_row",
+                        "FAIL",
+                        f"roi={roi} version={version} corr={corr_exp}<={corr_alt}",
+                    )
+                )
+            else:
+                checks.append(Check(row_id, "dti_row", "PASS", "roi, protocol, noise"))
+            sigma = float(record["sigma"])
+            fa = record.get("fa_mae")
+            if fa not in (None, ""):
+                fa_f = float(fa)
+                noisy_fa = _lookup(NOISY_FA_MAE, sigma)
+                if fa_f > noisy_fa:
+                    checks.append(
+                        Check(row_id, "fa_vs_noisy", "WARN", f"{fa_f} > {noisy_fa}")
+                    )
+    ref, _inv, error = _try_reference(root)
+    if ref is None:
+        checks.append(Check("reference", "reference", "FAIL", str(error)))
+    else:
+        from paper_eval.dbrain_image_rows import noisy_dwi01
+
+        noisy_by_sigma = {}
+        for row_id in expected:
+            path = None
+            for wave in ("infer", "retrain"):
+                candidate = array_path(out / wave, row_id)
+                if candidate.is_file():
+                    path = candidate
+                    break
+            if path is None:
+                checks.append(Check(row_id, "array_missing", "FAIL", "no array"))
+                continue
+            checks.extend(check_array(path, ref, row=row_id))
+            try:
+                arm = array_dwi_native01(path, ref)
+            except ValueError as exc:
+                checks.append(Check(row_id, "array_native", "FAIL", str(exc)))
+                continue
+            sigma = float(_rows_by_id(root)[row_id]["sigma"])
+            if sigma not in noisy_by_sigma:
+                noisy_by_sigma[sigma] = noisy_dwi01(
+                    ref,
+                    sigma,
+                    seed=NOISE_SEED,
+                    noise_type=str(inv["reference"].get("noise_type", "rician")),
+                )
+            copied = copied_volume_indices(arm, noisy_by_sigma[sigma])
+            if copied:
+                checks.append(
+                    Check(row_id, "copied_noisy", "FAIL", f"volumes={copied[:8]}")
+                )
+            del arm
+            gc.collect()
+    edge_path = out / "edge_report.json"
+    if not edge_path.is_file():
+        checks.append(Check("edge_report", "edge_report", "FAIL", "missing"))
+    else:
+        edge = json.loads(edge_path.read_text(encoding="utf-8"))
+        if len(edge.get("pairs") or []) != 2 or "retrain_edge" not in edge:
+            checks.append(
+                Check(
+                    "edge_report",
+                    "edge_report",
+                    "FAIL",
+                    f"pairs={len(edge.get('pairs') or [])}",
+                )
+            )
+        else:
+            checks.append(Check("edge_report", "edge_report", "PASS", "2 pairs"))
+    checks.extend(check_tgz(out / "tier0b_results.tgz"))
+    image_csv = out / "image_v2" / "dbrain_image_rows.csv"
+    if image_csv.is_file():
+        for record in _read_csv(image_csv):
+            if not str(record["id"]).startswith("mds2s_"):
+                continue
+            psnr = record.get("clip_psnr_roi")
+            if psnr in (None, ""):
+                continue
+            noisy = _lookup(NOISY_PSNR_ROI_CLIP, float(record["sigma"]))
+            if float(psnr) <= noisy:
+                checks.append(
+                    Check(
+                        record["id"], "mds2s_below_noisy", "WARN", f"{psnr} <= {noisy}"
+                    )
+                )
+    return _payload("post", root, checks)
+
+
+def _payload(
+    stage: str,
+    root: Path,
+    checks: Sequence[Check],
+    *,
+    registry: Optional[Path] = None,
+    extra: Optional[dict] = None,
+) -> dict:
+    success_h, failed_h = (0.0, 0.0) if registry is None else registry_hours(registry)
+    flagged = sorted({item.row for item in checks if item.level in {"FAIL", "WARN"}})
+    payload = {
+        "stage": stage,
+        "utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "git_head": _git_head(root),
+        "checks": [asdict(item) for item in checks],
+        "counts": _counts(checks),
+        "gpu_hours": success_h,
+        "failed_attempt_hours": failed_h,
+        "flagged_rows": flagged,
+    }
+    if extra:
+        payload.update(extra)
+    return payload
+
+
+def _print_summary(payload: dict) -> None:
+    counts = payload["counts"]
+    flagged = ",".join(payload.get("flagged_rows") or []) or "-"
+    print(
+        f"{payload['stage']}: PASS={counts['PASS']} WARN={counts['WARN']} "
+        f"FAIL={counts['FAIL']} gpu_hours={payload['gpu_hours']:.2f} "
+        f"rows={flagged}"
+    )
+
+
+def run_gate(stage: str, root: Path, out: Path) -> dict:
+    """Write ``out/gates/<stage>.json`` and return the payload."""
+    root, out = root.resolve(), out.resolve()
+    builders = {
+        "status": build_status,
+        "smoke": build_smoke,
+        "infer": build_infer,
+        "retrain": build_retrain,
+        "post": build_post,
+    }
+    payload = builders[stage](root, out)
+    dest = out / "gates" / f"{stage}.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    _print_summary(payload)
+    return payload
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--stage",
+        required=True,
+        choices=("status", "smoke", "infer", "retrain", "post"),
+    )
+    parser.add_argument("--root", type=Path, default=Path("."))
+    parser.add_argument("--out", type=Path, default=Path("tmp/tier0b"))
+    args = parser.parse_args(argv)
+    payload = run_gate(args.stage, args.root, args.out)
+    if args.stage != "status" and payload["counts"]["FAIL"]:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

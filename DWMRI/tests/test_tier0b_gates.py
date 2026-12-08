@@ -1,0 +1,312 @@
+"""Gates for Tier 0b waves: protocol, seed, arrays, and the last registry line."""
+
+import ast
+import io
+import json
+import tarfile
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from paper_eval.dbrain_dti_rows import Reference, load_inventory, load_reference
+from paper_eval.tier0b_batch import EXPECTED_PASSES, NOISE_SEED
+from paper_eval.tier0b_gates import (
+    ROI_VOXELS,
+    check_array,
+    check_driver_jobs,
+    check_hybrid_entry,
+    check_mds2s,
+    check_supervised_gap,
+    check_tgz,
+    expected_passes,
+    load_registry,
+    main,
+)
+from utils.data import invert_normalization
+
+ROOT = Path(__file__).resolve().parents[1]
+GATES = ROOT / "src" / "paper_eval" / "tier0b_gates.py"
+CKPT = Path("/x/best_loss_checkpoint.pth")
+
+
+def _entry(**over):
+    entry = {
+        "job_id": "drcnet_rgs_k16_s010",
+        "status": "success",
+        "sampling_mode": "rgs",
+        "objective_mode": "hybrid",
+        "sampling_config": {"window_policy": "sliding_last_target"},
+        "inference_config": {
+            "n_context_samples": 16,
+            "n_preds": 12,
+            "seed": NOISE_SEED,
+            "mask_p": 0.3,
+        },
+        "train_config": {"noise_seed": NOISE_SEED, "mask_p": 0.3},
+        "checkpoint": {"path": str(CKPT)},
+        "quality_metrics_roi": {"psnr": 26.5},
+        "image_metrics": {
+            "image_protocol_version": 2,
+            "primary_postprocess": "clip",
+            "roi_voxels": ROI_VOXELS,
+        },
+        "dti_metrics": {"dti_protocol_version": 2, "dti_roi_voxels": ROI_VOXELS},
+        "duration_s": 3600.0,
+    }
+    entry.update(over)
+    return entry
+
+
+def _row(row_id="drcnet_rgs_k16_s010", sigma=0.10):
+    return {"id": row_id, "sigma": sigma}
+
+
+def _check(entry, **kw):
+    defaults = dict(smoke=False, inventory_ckpt=CKPT, roi_voxels=ROI_VOXELS)
+    defaults.update(kw)
+    return check_hybrid_entry(
+        entry, _row(entry["job_id"].removesuffix("__smoke")), **defaults
+    )
+
+
+def _levels(checks, level):
+    return [item for item in checks if item.level == level]
+
+
+def test_registry_last_line_wins(tmp_path):
+    path = tmp_path / "registry.jsonl"
+    failed = _entry(status="failed")
+    success = _entry(status="success")
+    path.write_text(
+        json.dumps(failed) + "\n" + json.dumps(success) + "\n", encoding="utf-8"
+    )
+    loaded = load_registry(path)
+    assert loaded["drcnet_rgs_k16_s010"]["status"] == "success"
+
+
+def test_expected_passes_rules():
+    assert expected_passes(_entry()) == EXPECTED_PASSES
+    sequential = _entry(
+        sampling_mode="sequential",
+        inference_config={
+            "n_context_samples": 16,
+            "n_preds": EXPECTED_PASSES,
+            "seed": NOISE_SEED,
+            "mask_p": 0.3,
+        },
+    )
+    assert expected_passes(sequential) == EXPECTED_PASSES
+    angular = _entry(
+        objective_mode="angular",
+        inference_config={
+            "n_context_samples": EXPECTED_PASSES,
+            "n_preds": 1,
+            "seed": NOISE_SEED,
+            "mask_p": 0.3,
+        },
+    )
+    assert expected_passes(angular) == EXPECTED_PASSES
+    spatial = _entry(
+        objective_mode="spatial",
+        inference_config={
+            "n_context_samples": 1,
+            "n_preds": EXPECTED_PASSES,
+            "seed": NOISE_SEED,
+            "mask_p": 0.3,
+        },
+    )
+    assert expected_passes(spatial) == EXPECTED_PASSES
+    smoke = _entry(
+        inference_config={
+            "n_context_samples": 1,
+            "n_preds": 1,
+            "seed": NOISE_SEED,
+            "mask_p": 0.3,
+        }
+    )
+    assert expected_passes(smoke) == 1
+
+
+def test_good_hybrid_entry_passes():
+    checks = _check(_entry())
+    assert _levels(checks, "FAIL") == []
+    assert _levels(checks, "WARN") == []
+
+
+def test_protocol_v1_fails():
+    entry = _entry()
+    entry["image_metrics"] = {**entry["image_metrics"], "image_protocol_version": 1}
+    names = {item.name for item in _levels(_check(entry), "FAIL")}
+    assert "image_protocol" in names
+
+
+def test_roi_voxels_mismatch_fails():
+    entry = _entry()
+    entry["dti_metrics"] = {**entry["dti_metrics"], "dti_roi_voxels": 506000}
+    names = {item.name for item in _levels(_check(entry), "FAIL")}
+    assert "roi_voxels" in names
+
+
+def test_sequential_without_clamped_policy_fails():
+    entry = _entry(
+        job_id="drcnet_seq_k16",
+        sampling_mode="sequential",
+        sampling_config={},
+        inference_config={
+            "n_context_samples": 16,
+            "n_preds": EXPECTED_PASSES,
+            "seed": NOISE_SEED,
+            "mask_p": 0.3,
+        },
+        quality_metrics_roi={"psnr": 24.0},
+    )
+    names = {item.name for item in _levels(_check(entry), "FAIL")}
+    assert "window_policy" in names
+
+
+def test_noise_seed_91022_fails():
+    entry = _entry()
+    entry["train_config"] = {**entry["train_config"], "noise_seed": 91022}
+    names = {item.name for item in _levels(_check(entry), "FAIL")}
+    assert "noise_seed" in names
+
+
+def test_checkpoint_path_must_match_inventory():
+    entry = _entry(checkpoint={"path": "/other/best_loss_checkpoint.pth"})
+    names = {item.name for item in _levels(_check(entry), "FAIL")}
+    assert "checkpoint" in names
+
+
+def test_anchor_below_noisy_fails_other_rows_warn():
+    anchor = _entry(quality_metrics_roi={"psnr": 19.9})
+    anchor_fail = {item.name for item in _levels(_check(anchor), "FAIL")}
+    assert "anchor_psnr" in anchor_fail
+    other = _entry(job_id="drcnet_rgs_k5", quality_metrics_roi={"psnr": 19.9})
+    other_checks = _check(other)
+    assert _levels(other_checks, "FAIL") == []
+    assert _levels(other_checks, "WARN")
+
+
+def test_legacy_band():
+    high = _entry(quality_metrics_roi={"psnr": 26.93 + 3.5})
+    assert any(item.name == "legacy_band" for item in _levels(_check(high), "WARN"))
+    near = _entry(quality_metrics_roi={"psnr": 26.93 + 2.9})
+    assert _levels(_check(near), "WARN") == []
+    assert _levels(_check(near), "FAIL") == []
+
+
+def test_supervised_below_selfsup_warns():
+    checks = check_supervised_gap("drcnet_supervised_s010", 25.0, 26.9)
+    assert any(
+        item.level == "WARN" and item.name == "supervised_gap" for item in checks
+    )
+
+
+def test_mds2s_exit0_without_array_fails(tmp_path):
+    state = {"jobs": {"mds2s_s010": {"status": "succeeded"}}}
+    checks = check_mds2s(tmp_path, state, sigma=0.1)
+    assert any(item.level == "FAIL" and "array" in item.name for item in checks)
+
+
+def test_missing_or_failed_driver_job_fails():
+    checks = check_driver_jobs({"jobs": {"a": {"status": "failed"}}}, ["a", "b"])
+    failed = {item.row for item in checks if item.level == "FAIL"}
+    assert failed == {"a", "b"}
+
+
+def _tiny_ref():
+    shape = (4, 4, 3, 5)
+    gt = np.ones(shape, dtype=np.float64)
+    params = np.tile(np.array([[0.0, 1.0]]), (5, 1))
+    return Reference(
+        gt_fov01=np.ones((4, 4, 4, 5), dtype=np.float64),
+        gt_full01=gt,
+        gt_phys_b0=invert_normalization(gt[..., :2], params[:2]),
+        norm_params=params,
+        bvals=np.zeros(5),
+        bvecs=np.zeros((5, 3)),
+        nb0=2,
+        crop=(4, 4, 3),
+        roi_threshold=0.02,
+        n_roi=1,
+    )
+
+
+def test_check_array_shape_nan_b0(tmp_path):
+    ref = _tiny_ref()
+    bad_shape = tmp_path / "shape.npy"
+    np.save(bad_shape, np.zeros((2, 2, 2, 2)))
+    assert any(
+        item.name == "array_shape" and item.level == "FAIL"
+        for item in check_array(bad_shape, ref, row="shape")
+    )
+    nan_path = tmp_path / "nan.npy"
+    nan_vol = np.zeros(ref.gt_full01.shape)
+    nan_vol[0, 0, 0, 0] = np.nan
+    np.save(nan_path, nan_vol)
+    assert any(
+        item.name == "array_finite" and item.level == "FAIL"
+        for item in check_array(nan_path, ref, row="nan")
+    )
+    b0_path = tmp_path / "b0.npy"
+    b0_vol = np.zeros(ref.gt_full01.shape)
+    b0_vol[..., : ref.nb0] = ref.gt_phys_b0 + 1e-2
+    np.save(b0_path, b0_vol)
+    assert any(
+        item.name == "array_b0" and item.level == "FAIL"
+        for item in check_array(b0_path, ref, row="b0")
+    )
+    good = tmp_path / "good.npy"
+    good_vol = np.zeros(ref.gt_full01.shape)
+    good_vol[..., : ref.nb0] = ref.gt_phys_b0
+    np.save(good, good_vol)
+    assert all(item.level != "FAIL" for item in check_array(good, ref, row="good"))
+
+
+def _tar(path: Path, name: str, payload: bytes) -> None:
+    info = tarfile.TarInfo(name)
+    info.size = len(payload)
+    with tarfile.open(path, "w:gz") as tar:
+        tar.addfile(info, io.BytesIO(payload))
+
+
+def test_tgz_with_npy_fails(tmp_path):
+    bad = tmp_path / "bad.tgz"
+    _tar(bad, "arrays/x.npy", b"abc")
+    assert any(item.level == "FAIL" for item in check_tgz(bad))
+    good = tmp_path / "good.tgz"
+    _tar(good, "gates/smoke.json", b"{}")
+    assert all(item.level != "FAIL" for item in check_tgz(good))
+
+
+def test_cli_writes_json_and_exit_code(tmp_path):
+    code = main(["--stage", "smoke", "--root", str(ROOT), "--out", str(tmp_path)])
+    assert code == 1
+    dest = tmp_path / "gates" / "smoke.json"
+    assert dest.is_file()
+    payload = json.loads(dest.read_text(encoding="utf-8"))
+    assert payload["counts"]["FAIL"] >= 1
+
+
+def test_no_duplicated_constants():
+    tree = ast.parse(GATES.read_text(encoding="utf-8"))
+    banned = {192, 91021}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and node.value in banned:
+            raise AssertionError(f"literal {node.value} duplicated in tier0b_gates.py")
+
+
+@pytest.mark.skipif(
+    __import__("os").environ.get("DWMRI_REAL_DATA") != "1",
+    reason="set DWMRI_REAL_DATA=1",
+)
+def test_real_noisy_export_passes_array_check():
+    nii = ROOT / "dbrain" / "D_BRAIN_b2500_6_60_14_HCP_nless.nii"
+    export = ROOT / "tmp/paper_final_k16_dbrain_exports/arrays/noisy/denoised_noisy.npy"
+    if not nii.is_file() or not export.is_file():
+        pytest.skip("real dbrain volume or noisy export is missing")
+    inv = load_inventory(ROOT / "experiments" / "dbrain_dti_rows.yaml")
+    ref = load_reference(inv["reference"], ROOT)
+    checks = check_array(export, ref, row="noisy_s010")
+    assert not any(item.level == "FAIL" for item in checks)
