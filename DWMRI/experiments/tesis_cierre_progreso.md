@@ -20,9 +20,9 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-12-07 (Tier 0b: compuertas en CPU; la L4 espera a que el NIfTI b2500 se pueda leer) |
+| Última actualización | 2026-12-07 (Tier 0b: probes desde la laptop; Lightning en mantenimiento; nada encendido) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | Reiniciar este studio en CPU hasta que abra `/teamspace/s3_folders/dwmri-dataset/D_BRAIN_b2500_6_60_14_HCP_nless.nii` (hoy errno 5) y la forma sea `(128, 128, 97, 66)`. Entonces enlazar `dbrain` y, en una sesión nueva con L4, seguir `.cursor/handoffs/2026-12-07_tier0b_gpu.md`: `STAGE=preflight`, `smoke`, `infer`, `retrain`, y `python -m paper_eval.tier0b_gates` después de cada ola. No encender la L4 mientras el NIfTI no lea |
+| Meta inmediata | Cuando [Lightning](https://platform.lightning.ai/recovery) vuelva, repetir el probe CPU (`python -m paper_eval.tier0b_submit probe --teamspace josesepulveda-org/personal --studio scratch-studio --name-suffix <nuevo>`). Los jobs `tier0b-probe-cpu`, `tier0b-probe-cpu-retry` y `tier0b-probe-cpu-remount` fallaron con errno 5 al abrir el NIfTI b2500. `scratch-studio` quedó Stopped y no hay job Running. No encender la L4 hasta ver `PROBE_SHAPE 128 128 97 66` |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | Generadas (arquitecturas Paper Banana, paneles cualitativos D-Brain, fixels Stanford) |
@@ -103,7 +103,7 @@ Plan: `.cursor/plans/tier_0b_run_cuidadoso_c6eb0642.plan.md`. Retomar con `pytho
 - [x] Paso 1 (CPU, 2026-12-07): `uv sync`, pytest 342 passed / 9 skipped / 0 failed. Dry-run `infer` = 29 jobs (24 híbridas + `mds2s_s005/s010/s015/s020` + `mds2s_s010_mcdropout`). Dry-run `retrain` = 4 (`drcnet_supervised_s010`, `restormer_supervised_s010`, `drcnet_film_k16`, `restormer_film_k16`), sin entrenar MD-S2S. El NIfTI b2500 y su b-matrix responden `OSError [Errno 5]`; `dbrain` no se enlazó. `git push --dry-run origin main` falla: el studio no tiene GitHub conectado.
 - [x] Paso 2 (CPU): `src/paper_eval/tier0b_gates.py` y `tests/test_tier0b_gates.py` (17 passed, 1 skipped opt-in real).
 - [x] Paso 3 (CPU): plan copiado, este handoff y el commit de las compuertas. El push queda pendiente hasta conectar GitHub o hacerlo desde la laptop.
-- [ ] Paso 4 (L4): smoke, `tmp/tier0b/gates/smoke.json`, resumen: `<línea>`
+- [ ] Paso 4 (L4): smoke, `tmp/tier0b/gates/smoke.json`, resumen: `<línea>`. Pausado 2026-12-07: tres probes CPU desde la laptop (`paper_eval.tier0b_submit`, studio `scratch-studio`) leyeron el NIfTI con errno 5. Lightning en mantenimiento. Studio Stopped; jobs de probe en Failed; L4 no se envió.
 - [ ] Paso 5 (L4): infer, `tmp/tier0b/gates/infer.json`, horas: `<h>`, FAIL/WARN: `<ids>`
 - [ ] Paso 6 (L4): retrain, `tmp/tier0b/gates/retrain.json`, horas: `<h>`; L4 apagada a las `<hora>`
 - [ ] Paso 7-8 (CPU): post, `tmp/tier0b/gates/post.json`, tgz y push
@@ -250,3 +250,4 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-01 | **Checkpoints, semilla y rutas.** La reconstrucción ya no sigue con pesos aleatorios si falta el checkpoint o no coincide. La inferencia usa `reconstruct.seed` (default `train.seed`) y el ruido de D-Brain puede fijarse con `data.noise_seed`. Los ajustes del paper conservan su ruta; el resto gana un segmento `_var_`, y entrenar sobre pesos ajenos falla salvo `--resume`. Plain-CNN-2D entrena otra vez. Inventario con `output_root` por fila. 251 passed, 6 omitidos; el ruido real con `noise_seed=91021` es idéntico al flujo global. |
 | 2026-12-06 | **Tanda de Lightning lista, sin correr.** Supervised usa el target limpio y deja el canal visible (`mask_p=0`, 192×1). Plain-CNN-2D exporta su array. El manifest iguala 192 pases (`pred_chunk_size=12` si `n_preds` pasa de 12) e incluye Restormer-large. `paper_eval.tier0b_batch` emite las olas; `experiments/tier0b_lightning.sh` las corre. Dry-run local: 24 filas híbridas. 326 passed, 7 skipped. Los números v2 siguen pendientes del studio. |
 | 2026-12-07 | **Compuertas de la tanda, sesión CPU.** `paper_eval.tier0b_gates` revisa protocolo v2, ROI 506452, 192 pases, semilla 91021, checkpoint del inventario, ventana secuencial, arrays de MD-S2S y el tgz. 342 passed, 9 skipped. Dry-run en el studio: infer 29, retrain 4; los checkpoints MD-S2S σ=0.15 y 0.20 sí están. El NIfTI b2500 no se puede abrir (errno 5), así que no hay `dbrain` ni L4. El push falla porque GitHub no está conectado en el studio. |
+| 2026-12-07 | **Probe desde la laptop, pausado.** `lightning-sdk` quedó en el extra `lightning`. Tres jobs CPU en `scratch-studio` (`tier0b-probe-cpu`, `-retry`, `-remount`) abrieron el NIfTI b2500 y fallaron con errno 5; la L4 no se envió. Plataforma en mantenimiento. `scratch-studio` quedó Stopped y esos jobs en Failed. |

@@ -43,6 +43,9 @@ dev = [
     "ruff>=0.8.0",
     "setuptools>=61",
 ]
+lightning = [
+    "lightning-sdk>=0.2",
+]
 
 [project.scripts]
 mds2s = "mds2s.run:main"
