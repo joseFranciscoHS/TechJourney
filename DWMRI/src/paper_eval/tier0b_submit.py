@@ -30,6 +30,9 @@ PROBE_POLL_S = 10
 _ACTIVE = {"Running", "Pending", "Stopping"}
 _FINISHED = {"Completed", "Failed", "Stopped"}
 _SHAPE_LINE = re.compile(r"^PROBE_SHAPE\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$")
+_GATE_LINE = re.compile(
+    r"^(status|smoke|infer|retrain|post): PASS=\d+ WARN=\d+ FAIL=\d+"
+)
 
 JobRun = Callable[..., object]
 
@@ -163,6 +166,12 @@ def submit_gpu(probe_log: str, job_run: JobRun) -> None:
     """Submit the L4 job. ``parse_probe`` runs before ``job_run``."""
     parse_probe(probe_log)
     job_run(name=GPU_JOB, machine="L4", command=gpu_command(), interruptible=False)
+
+
+# TODO: tech debt — gate_lines depends on the _print_summary text; the regression test pins it.
+def gate_lines(log: str) -> list[str]:
+    """Summary lines printed by ``tier0b_gates._print_summary``, in log order."""
+    return [line.strip() for line in log.splitlines() if _GATE_LINE.match(line.strip())]
 
 
 def job_name(base: str, suffix: str) -> str:
@@ -323,8 +332,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     status = sub.add_parser("status", help="Print probe, L4 and post job status")
     add_common(status)
 
+    logs = sub.add_parser("logs", help="Print job status, gate lines, and a log tail")
+    logs.add_argument("--teamspace", required=True, help="owner/teamspace slug")
+    logs.add_argument("--job", required=True)
+    logs.add_argument("--tail", type=int, default=40)
+
     args = parser.parse_args(argv)
     try:
+        if args.command == "logs":
+            return _print_logs(args.teamspace, args.job, args.tail)
         return _dispatch(args)
     except (ValueError, TimeoutError) as exc:
         logger.error("%s", exc)
@@ -334,6 +350,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raise
         logger.error("%s", exc)
         return 1
+
+
+def _print_logs(teamspace_slug: str, name: str, tail: int) -> int:
+    """Read a job. Does not submit or stop anything."""
+    Job, _, _, Teamspace = _sdk()
+    teamspace = Teamspace(teamspace_slug)
+    job = Job(name, teamspace=teamspace)
+    full = str(job.logs)
+    print(f"{job.name} {status_name(job.status)}")
+    for line in gate_lines(full):
+        print(line)
+    if tail > 0:
+        recent = job.logs(tail=tail)
+        text = recent if isinstance(recent, str) else str(recent)
+        print("--- tail ---")
+        print(text.rstrip())
+    return 0
 
 
 def _dispatch(args) -> int:

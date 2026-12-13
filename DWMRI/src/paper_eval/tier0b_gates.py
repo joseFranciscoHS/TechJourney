@@ -140,7 +140,8 @@ def expected_passes(entry: dict) -> int:
     """Same rule as ``tier0b_batch.passes_per_volume``, from registry fields."""
     inf = entry["inference_config"]
     mode = entry["sampling_mode"]
-    objective = entry["objective_mode"]
+    # Restormer and the 2D writers omit this key. Their rows are hybrid.
+    objective = str(entry.get("objective_mode") or "hybrid").lower()
     if mode == "sequential" or objective == "spatial":
         return int(inf["n_preds"])
     if objective == "angular":

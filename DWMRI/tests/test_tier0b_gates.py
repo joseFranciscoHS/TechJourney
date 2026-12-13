@@ -117,6 +117,12 @@ def test_expected_passes_rules():
         },
     )
     assert expected_passes(spatial) == EXPECTED_PASSES
+
+
+def test_expected_passes_missing_objective_mode_is_hybrid():
+    entry = _entry()
+    del entry["objective_mode"]
+    assert expected_passes(entry) == EXPECTED_PASSES
     smoke = _entry(
         inference_config={
             "n_context_samples": 1,
