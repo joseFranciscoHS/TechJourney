@@ -202,6 +202,70 @@ def test_legacy_band():
     assert _levels(_check(near), "FAIL") == []
 
 
+def _supervised_entry(**over):
+    entry = _entry(
+        job_id="drcnet_supervised_s010",
+        regime="supervised",
+        inference_config={
+            "n_context_samples": EXPECTED_PASSES,
+            "n_preds": 1,
+            "seed": NOISE_SEED,
+            "mask_p": 0.0,
+        },
+        train_config={"noise_seed": NOISE_SEED, "mask_p": 0.3},
+    )
+    entry.update(over)
+    return entry
+
+
+def test_supervised_train_mask_p_is_ignored():
+    checks = check_hybrid_entry(
+        _supervised_entry(),
+        _row("drcnet_supervised_s010"),
+        smoke=False,
+        inventory_ckpt=None,
+        roi_voxels=ROI_VOXELS,
+    )
+    assert not [
+        item
+        for item in _levels(checks, "FAIL")
+        if item.name in {"mask_p", "supervised_setup"}
+    ]
+
+
+def test_supervised_requires_regime():
+    checks = check_hybrid_entry(
+        _supervised_entry(regime="self_supervised"),
+        _row("drcnet_supervised_s010"),
+        smoke=False,
+        inventory_ckpt=None,
+        roi_voxels=ROI_VOXELS,
+    )
+    assert any(
+        item.level == "FAIL" and item.name == "supervised_setup" for item in checks
+    )
+
+
+def test_supervised_inference_mask_must_be_zero():
+    checks = check_hybrid_entry(
+        _supervised_entry(
+            inference_config={
+                "n_context_samples": EXPECTED_PASSES,
+                "n_preds": 1,
+                "seed": NOISE_SEED,
+                "mask_p": 0.3,
+            }
+        ),
+        _row("drcnet_supervised_s010"),
+        smoke=False,
+        inventory_ckpt=None,
+        roi_voxels=ROI_VOXELS,
+    )
+    assert any(
+        item.level == "FAIL" and item.name == "supervised_setup" for item in checks
+    )
+
+
 def test_supervised_below_selfsup_warns():
     checks = check_supervised_gap("drcnet_supervised_s010", 25.0, 26.9)
     assert any(

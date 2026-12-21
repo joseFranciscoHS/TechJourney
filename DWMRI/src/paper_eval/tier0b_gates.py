@@ -234,11 +234,12 @@ def check_hybrid_entry(
     if base in SUPERVISED_PAIRS and not smoke:
         inf = entry.get("inference_config") or {}
         train = entry.get("train_config") or {}
-        if float(train.get("mask_p", -1)) != 0.0 or float(inf.get("mask_p", -1)) != 0.0:
+        # Supervised training uses an all-ones mask and the clean target; train.mask_p is unused.
+        if entry.get("regime") != "supervised" or float(inf.get("mask_p", -1)) != 0.0:
             add(
-                "mask_p",
+                "supervised_setup",
                 "FAIL",
-                f"train={train.get('mask_p')} infer={inf.get('mask_p')}",
+                f"regime={entry.get('regime')} infer_mask_p={inf.get('mask_p')} train_mask_p_unused={train.get('mask_p')}",
             )
         n_ctx = int(inf.get("n_context_samples", -1))
         n_preds = int(inf.get("n_preds", -1))

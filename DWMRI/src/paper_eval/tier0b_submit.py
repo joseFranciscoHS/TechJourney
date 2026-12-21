@@ -132,6 +132,91 @@ python -m paper_eval.tier0b_gates --stage post --root . --out tmp/tier0b
 """
 
 
+# Studio disk is still at f748a9c. Each old line must match exactly once.
+GATE_PATCHES = (
+    (
+        '    objective = entry["objective_mode"]',
+        '    objective = str(entry.get("objective_mode") or "hybrid").lower()',
+    ),
+    (
+        '        if float(train.get("mask_p", -1)) != 0.0 or float(inf.get("mask_p", -1)) != 0.0:',
+        "        # Supervised training uses an all-ones mask and the clean target; train.mask_p is unused.\n"
+        '        if entry.get("regime") != "supervised" or float(inf.get("mask_p", -1)) != 0.0:',
+    ),
+    (
+        '                "mask_p",',
+        '                "supervised_setup",',
+    ),
+    (
+        "                f\"train={train.get('mask_p')} infer={inf.get('mask_p')}\",",
+        "                f\"regime={entry.get('regime')} infer_mask_p={inf.get('mask_p')} train_mask_p_unused={train.get('mask_p')}\",",
+    ),
+)
+
+
+def gate_patch_script() -> str:
+    """Python heredoc that rewrites the studio copy of tier0b_gates.py."""
+    return f"""python - <<'PY'
+import os
+from pathlib import Path
+path = Path(os.environ.get("GATE_FILE", "src/paper_eval/tier0b_gates.py"))
+text = path.read_text(encoding="utf-8")
+patches = {GATE_PATCHES!r}
+applied = 0
+for old, new in patches:
+    if text.count(old) == 1:
+        text = text.replace(old, new, 1)
+        applied += 1
+    elif text.count(old) == 0 and text.count(new) >= 1:
+        continue
+    else:
+        raise SystemExit("gate patch anchor missing")
+path.write_text(text, encoding="utf-8")
+print(f"patched {{applied}}")
+PY
+"""
+
+
+def post_from_job_command(source_job: str) -> str:
+    """Stage the finished L4 artifacts, re-check retrain, then run post."""
+    # Verified 2026-12-20: a job mounts another job at /teamspace/jobs/<name>/, with no artifacts/ segment.
+    src = f"/teamspace/jobs/{source_job}/TechJourney/DWMRI/tmp/tier0b"
+    return f"""set -euo pipefail
+cd {ROOT}
+source .venv/bin/activate
+test -d {src}/infer/arrays && test -d {src}/retrain/retrain_root
+mkdir -p tmp/tier0b
+chmod -R u+w tmp/tier0b
+tar -C {src} --exclude=arrays --exclude=retrain_root --exclude=images -cf - . | tar -C tmp/tier0b -xf -
+chmod -R u+w tmp/tier0b
+for d in infer/arrays retrain/arrays retrain/retrain_root smoke/arrays; do
+  [[ -e {src}/$d ]] && ln -sfn {src}/$d tmp/tier0b/$d
+done
+{gate_patch_script()}
+[[ -e dbrain ]] || ln -s /teamspace/s3_folders/dwmri-dataset dbrain
+python -c "import nibabel as nib; shape=tuple(int(x) for x in nib.load('dbrain/D_BRAIN_b2500_6_60_14_HCP_nless.nii').shape); assert shape==(128, 128, 97, 66), shape"
+python -m paper_eval.tier0b_gates --stage retrain --root . --out tmp/tier0b
+STAGE=post bash experiments/tier0b_lightning.sh
+python -m paper_eval.tier0b_gates --stage post --root . --out tmp/tier0b
+"""
+
+
+def check_post_source(status: object) -> None:
+    """Post may read a finished source job. A still-running job is refused."""
+    label = status_name(status)
+    if label in {"Running", "Pending", "Stopping"}:
+        raise ValueError(f"source job is {label}; post waits until it stops")
+    if label not in {"Completed", "Failed", "Stopped"}:
+        raise ValueError(f"source job status {label or 'missing'} cannot be read")
+
+
+def results_uri(teamspace: str, job: str) -> str:
+    """Drive URI of the post tgz written by that job."""
+    return (
+        f"lit://{teamspace}/jobs/{job}/TechJourney/DWMRI/tmp/tier0b/tier0b_results.tgz"
+    )
+
+
 def assert_job_name_free(name: str, status: object) -> None:
     """Refuse a name that is already in use. Missing jobs pass ``status=None``."""
     if status is None:
@@ -325,6 +410,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     post = sub.add_parser("post", help="CPU job: STAGE=post and the post gate")
     add_common(post)
     post.add_argument("--wait", action="store_true")
+    post.add_argument("--from-job", default="")
+    post.add_argument("--machine", default="CPU_X_8")
     post.add_argument(
         "--download", type=Path, default=Path("tmp/tier0b/tier0b_results.tgz")
     )
@@ -406,21 +493,28 @@ def _dispatch(args) -> int:
                 raise ValueError(f"job {name} finished as {status_name(job.status)}")
         return 0
     if args.command == "post":
-        gpu_name = job_name(GPU_JOB, args.name_suffix)
-        gpu_status = existing_status(gpu_name, teamspace)
-        if status_name(gpu_status) != "Completed":
-            raise ValueError(
-                f"job {gpu_name} is {status_name(gpu_status) or 'missing'}; "
-                "post waits until it is Completed"
-            )
+        if args.from_job:
+            check_post_source(existing_status(args.from_job, teamspace))
+            command = post_from_job_command(args.from_job)
+            machine = args.machine
+        else:
+            gpu_name = job_name(GPU_JOB, args.name_suffix)
+            gpu_status = existing_status(gpu_name, teamspace)
+            if status_name(gpu_status) != "Completed":
+                raise ValueError(
+                    f"job {gpu_name} is {status_name(gpu_status) or 'missing'}; "
+                    "post waits until it is Completed"
+                )
+            command = post_command()
+            machine = "CPU"
         name = job_name(POST_JOB, args.name_suffix)
         current = existing_status(name, teamspace)
         submit_if_free(
             name=name,
             existing_status=current,
             job_run=lambda **kw: _start_job(teamspace, studio, **kw),
-            machine="CPU",
-            command=post_command(),
+            machine=machine,
+            command=command,
             interruptible=False,
         )
         if args.wait:
@@ -428,7 +522,13 @@ def _dispatch(args) -> int:
             _wait_for_log(job, None)
             if status_name(job.status) != "Completed":
                 raise ValueError(f"job {name} finished as {status_name(job.status)}")
-            _download_results(studio, args.download)
+            if args.from_job:
+                print(
+                    "lightning cp "
+                    f'"{results_uri(args.teamspace, name)}" {args.download}'
+                )
+            else:
+                _download_results(studio, args.download)
         return 0
     if args.command == "status":
         for base in (PROBE_JOB, GPU_JOB, POST_JOB):
