@@ -1,0 +1,45 @@
+{
+  "seed": 91021,
+  "reproducible": true,
+  "runtime_device": "cuda",
+  "hardware": {
+    "host": "ip-10-40-62-86",
+    "gpu_name": "NVIDIA L4",
+    "gpu_count": 1,
+    "cuda_version": "12.1"
+  },
+  "config": {
+    "dataset": "dbrain",
+    "architecture": "mds2s",
+    "num_volumes": 60,
+    "num_b0s": 6,
+    "n_preds": 10,
+    "mc_dropout": false,
+    "eval_layout": "xyzv",
+    "eval_crop": [
+      128,
+      128,
+      96
+    ],
+    "checkpoint": {
+      "path": "/teamspace/studios/this_studio/TechJourney/DWMRI/tmp/paper_final_k16_out/mds2s/checkpoints/dbrain/bvalue_2500/num_volumes_60/noise_sigma_0.05/learning_rate_0.0001/best_loss_checkpoint.pth",
+      "epoch": 999,
+      "best_loss": 0.0019324142396306763,
+      "sha256": "a36b3c4f136d395d24281a5e06234ad9c01df9a267e7ab93ec3b24780955f9bd"
+    }
+  },
+  "metrics_policy": {
+    "reference_name": "clean_gt",
+    "rescale_to_01": false,
+    "rescale_mode": "none",
+    "clip_to_range": true,
+    "metrics_roi_threshold": 0.02,
+    "image_protocol_version": 2,
+    "primary_postprocess": "clip",
+    "postprocess_variants": [
+      "clip",
+      "rescale_per_volume"
+    ],
+    "ignored_config_flags": {}
+  }
+}

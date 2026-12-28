@@ -1,0 +1,40 @@
+{
+  "k": 16,
+  "pairs": [
+    {
+      "sequential": "drcnet_seq_k16",
+      "rgs": "drcnet_rgs_k16_s010",
+      "sequential_metrics": {
+        "roi_voxels": 506452,
+        "full": 25.734457714895296,
+        "edge": 25.66806363129707,
+        "interior": 25.756816629206032
+      },
+      "rgs_metrics": {
+        "roi_voxels": 506452,
+        "full": 26.160383993955193,
+        "edge": 26.171433343375195,
+        "interior": 26.15670699375689
+      },
+      "retrain_edge": false
+    },
+    {
+      "sequential": "restormer_seq_k16",
+      "rgs": "restormer_rgs_k16_s010",
+      "sequential_metrics": {
+        "roi_voxels": 506452,
+        "full": 25.175479312223608,
+        "edge": 25.14710539062587,
+        "interior": 25.18497843833503
+      },
+      "rgs_metrics": {
+        "roi_voxels": 506452,
+        "full": 25.668849481805253,
+        "edge": 25.679927494515482,
+        "interior": 25.665162873730218
+      },
+      "retrain_edge": false
+    }
+  ],
+  "retrain_edge": false
+}

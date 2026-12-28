@@ -3,7 +3,7 @@
   "reproducible": true,
   "runtime_device": "cpu",
   "hardware": {
-    "host": "192.168.1.68",
+    "host": "Joses-MacBook-Air.local",
     "gpu_name": null,
     "gpu_count": 0,
     "cuda_version": null
@@ -16,9 +16,16 @@
   },
   "metrics_policy": {
     "reference_name": "clean_gt",
-    "rescale_to_01": true,
-    "rescale_mode": "per_volume",
+    "rescale_to_01": false,
+    "rescale_mode": "none",
     "clip_to_range": true,
-    "metrics_roi_threshold": 0.02
+    "metrics_roi_threshold": 0.02,
+    "image_protocol_version": 2,
+    "primary_postprocess": "clip",
+    "postprocess_variants": [
+      "clip",
+      "rescale_per_volume"
+    ],
+    "ignored_config_flags": {}
   }
 }

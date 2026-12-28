@@ -1,0 +1,27 @@
+Snapshotting Studio
+Studio snapshotted in 32s
+Requesting machine
+Machine available after 39s
+Setting up machine
+Machine set up in 1m57s
++ lightning
+⚡ ~ set -euo pipefail
+cd /teamspace/studios/this_studio/TechJourney/DWMRI
+test -f src/paper_eval/tier0b_gates.py
+git log -1 --oneline
+if [[ -x .venv/bin/python ]]; then PY=.venv/bin/python; else PY=python; fi
+"$PY" - <<'PY'
+import nibabel as nib
+img = nib.load('/teamspace/s3_folders/dwmri-dataset/D_BRAIN_b2500_6_60_14_HCP_nless.nii')
+shape = tuple(int(x) for x in img.shape)
+print("PROBE_SHAPE", *shape)
+text = open('/teamspace/s3_folders/dwmri-dataset/D_BRAIN_b2500_6_60_HCP_b_matrix.txt').read(200)
+if not text.strip():
+    raise SystemExit("empty bvecs")
+print("PROBE_BVECS_OK")
+PY
+
+f748a9c plan
+PROBE_SHAPE 128 128 97 66
+PROBE_BVECS_OK
+Job completed

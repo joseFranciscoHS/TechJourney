@@ -178,7 +178,7 @@ def test_array_row_rejects_other_noise_realization(synth):
 
 def test_inventory_rejects_unknown_kind_and_bad_sigma():
     real = load_image_inventory(INVENTORY)
-    assert len(real["rows"]) == 9
+    assert len(real["rows"]) == 12
     assert real["reference_inventory"].endswith("dbrain_dti_rows.yaml")
     base = {
         "reference_inventory": "experiments/dbrain_dti_rows.yaml",
