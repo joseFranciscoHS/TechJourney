@@ -18,6 +18,7 @@ import csv
 import json
 import logging
 import math
+import os
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
@@ -43,12 +44,17 @@ OUTPUT_FIELDS = (
     "source",
     "psnr",
     "ssim",
+    "mse",
     "psnr_roi",
     "ssim_roi",
+    "mse_roi",
     "fa_mae",
     "md_mae_mm2_s",
     "ad_mae_mm2_s",
     "rd_mae_mm2_s",
+    "n_params",
+    "sec_per_volume",
+    "gpu_name",
     "image_protocol_version",
     "dti_protocol_version",
     "roi_voxels",
@@ -102,6 +108,8 @@ def row_from_run(
     label: str = "",
     source: str = "",
     note: str = "",
+    control: Optional[Mapping[str, Any]] = None,
+    hardware: Optional[Mapping[str, Any]] = None,
 ) -> dict:
     """One table row. Raises ValueError unless both protocols are v2."""
     if image.get("image_protocol_version") != IMAGE_PROTOCOL_VERSION:
@@ -117,6 +125,7 @@ def row_from_run(
     flagged = note
     if row_id == "restormer_supervised_s010" and md > 4.0 * 5.945177124934158e-05:
         flagged = (note + "; " if note else "") + "md_mae_gt_4x_noisy_input"
+    control = control or {}
     return {
         "id": row_id,
         "label": label or row_id,
@@ -124,12 +133,17 @@ def row_from_run(
         "source": source,
         "psnr": float(clip["full"]["psnr"]),
         "ssim": float(clip["full"]["ssim"]),
+        "mse": float(clip["full"]["mse"]),
         "psnr_roi": float(clip["roi"]["psnr"]),
         "ssim_roi": float(clip["roi"]["ssim"]),
+        "mse_roi": float(clip["roi"]["mse"]),
         "fa_mae": float(dti["fa_mae"]),
         "md_mae_mm2_s": md,
         "ad_mae_mm2_s": _optional_float(dti.get("ad_mae")),
         "rd_mae_mm2_s": _optional_float(dti.get("rd_mae")),
+        "n_params": control.get("n_params"),
+        "sec_per_volume": _optional_float(control.get("sec_per_volume")),
+        "gpu_name": (hardware or {}).get("gpu_name"),
         "image_protocol_version": int(image["image_protocol_version"]),
         "dti_protocol_version": int(dti["dti_protocol_version"]),
         "roi_voxels": int(image["roi_voxels"]),
@@ -159,6 +173,10 @@ def _read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _sources(root: Path, *paths: Path) -> str:
+    return ";".join(Path(os.path.relpath(path, root)).as_posix() for path in paths)
+
+
 def _baseline_csv(results: Path, root: Path, name: str, tmp_dir: str) -> Path:
     versioned = results / "baselines" / name
     if versioned.is_file():
@@ -180,10 +198,12 @@ def _image_from_csv(row: Mapping[str, str]) -> dict:
                 "full": {
                     "psnr": float(row["clip_psnr"]),
                     "ssim": float(row["clip_ssim"]),
+                    "mse": float(row["clip_mse"]),
                 },
                 "roi": {
                     "psnr": float(row["clip_psnr_roi"]),
                     "ssim": float(row["clip_ssim_roi"]),
+                    "mse": float(row["clip_mse_roi"]),
                 },
             },
             "rescale_per_volume": {
@@ -268,7 +288,7 @@ def _p2s_metrics_dir(root: Path, sigma: float, results: Optional[Path] = None) -
     )
 
 
-def load_mds2s_row(results: Path, row_id: str) -> dict:
+def load_mds2s_row(results: Path, row_id: str, *, root: Path) -> dict:
     run_dir = results / "mds2s" / row_id
     missing = [
         name
@@ -291,11 +311,24 @@ def load_mds2s_row(results: Path, row_id: str) -> dict:
         dti,
         noise_seed=int(seed),
         label=_label_of({"rows": []}, row_id),
-        source=str(run_dir),
+        source=_sources(
+            root,
+            *(
+                run_dir / name
+                for name in (
+                    "image_metrics.json",
+                    "dti_metrics.json",
+                    "run_manifest.json",
+                )
+            ),
+        ),
+        hardware=manifest.get("hardware"),
     )
 
 
-def load_neural_row(entry: Mapping[str, Any], inv: Mapping[str, Any]) -> dict:
+def load_neural_row(
+    entry: Mapping[str, Any], inv: Mapping[str, Any], *, source: str = ""
+) -> dict:
     row_id = str(entry["job_id"])
     seed = (entry.get("train_config") or {}).get("noise_seed")
     if seed is None:
@@ -307,7 +340,9 @@ def load_neural_row(entry: Mapping[str, Any], inv: Mapping[str, Any]) -> dict:
         entry["dti_metrics"],
         noise_seed=int(seed),
         label=_label_of(inv, row_id),
-        source="registry",
+        source=source,
+        control=entry.get("control_metrics"),
+        hardware=entry.get("hardware"),
     )
 
 
@@ -318,6 +353,8 @@ def load_baseline_row(
     dti_rows: Mapping[str, Mapping[str, str]],
     root: Path,
     inv: Mapping[str, Any],
+    image_path: Path,
+    dti_path: Path,
     results: Optional[Path] = None,
 ) -> dict:
     if row_id not in image_rows:
@@ -326,22 +363,23 @@ def load_baseline_row(
     image = _image_from_csv(image_csv)
     sigma = float(image_csv["sigma"])
     seed = NOISE_SEED
+    sources = [image_path]
     if row_id.startswith("noisy_"):
         dti = _dti_from_mapping(image_csv, md_key="md_mae_mm2_s")
-        source = "tmp/image_v2"
     elif row_id in dti_rows and dti_rows[row_id].get("fa_mae"):
         dti = _dti_from_mapping(dti_rows[row_id], md_key="md_mae_mm2_s")
-        source = "tmp/dti_v2"
+        sources.append(dti_path)
     elif row_id.startswith("p2s_"):
         metrics_dir = _p2s_metrics_dir(root, sigma, results=results)
         dti_json = _read_json(metrics_dir / "dti_metrics.json")
+        sources.append(metrics_dir / "dti_metrics.json")
         manifest = metrics_dir / "run_manifest.json"
         if manifest.is_file():
+            sources.append(manifest)
             payload = _read_json(manifest)
             if payload.get("seed") is not None:
                 seed = int(payload["seed"])
         dti = dti_json
-        source = str(metrics_dir)
     else:
         raise ValueError(f"{row_id}: missing DTI metrics")
     return row_from_run(
@@ -351,7 +389,7 @@ def load_baseline_row(
         dti,
         noise_seed=seed,
         label=str(image_csv.get("label") or _label_of(inv, row_id)),
-        source=source,
+        source=_sources(root, *sources),
     )
 
 
@@ -371,26 +409,33 @@ def build_table(
     dti_csv: Optional[Path] = None,
 ) -> List[dict]:
     inv = load_inventory(inventory or (root / INVENTORY))
-    infer = last_success(results / "infer_registry.jsonl")
-    retrain = last_success(results / "retrain_registry.jsonl")
+    infer_path = results / "infer_registry.jsonl"
+    retrain_path = results / "retrain_registry.jsonl"
+    infer = last_success(infer_path)
+    retrain = last_success(retrain_path)
+    if infer.keys() & retrain.keys():
+        raise ValueError(
+            f"duplicate registry IDs: {sorted(infer.keys() & retrain.keys())}"
+        )
     neural = {**infer, **retrain}
-    image_rows = _csv_rows(
-        image_csv
-        or _baseline_csv(results, root, "dbrain_image_rows.csv", "tmp/image_v2")
+    image_path = image_csv or _baseline_csv(
+        results, root, "dbrain_image_rows.csv", "tmp/image_v2"
     )
-    dti_rows = _csv_rows(
-        dti_csv or _baseline_csv(results, root, "dbrain_dti_rows.csv", "tmp/dti_v2")
+    dti_path = dti_csv or _baseline_csv(
+        results, root, "dbrain_dti_rows.csv", "tmp/dti_v2"
     )
+    image_rows, dti_rows = _csv_rows(image_path), _csv_rows(dti_path)
     rows: List[dict] = []
     for row_id in neural_ids(inv):
         if row_id not in neural:
             raise ValueError(f"{row_id}: missing registry row")
-        rows.append(load_neural_row(neural[row_id], inv))
+        source = _sources(root, infer_path if row_id in infer else retrain_path)
+        rows.append(load_neural_row(neural[row_id], inv, source=source))
     extra_neural = sorted(set(neural) - set(neural_ids(inv)))
     if extra_neural:
         raise ValueError(f"table_id_mismatch missing=[] extra={extra_neural}")
     for row_id in mds2s_ids():
-        rows.append(load_mds2s_row(results, row_id))
+        rows.append(load_mds2s_row(results, row_id, root=root))
     for row_id in baseline_ids():
         rows.append(
             load_baseline_row(
@@ -399,6 +444,8 @@ def build_table(
                 dti_rows=dti_rows,
                 root=root,
                 inv=inv,
+                image_path=image_path,
+                dti_path=dti_path,
                 results=results,
             )
         )
@@ -409,7 +456,7 @@ def build_table(
 def write_table(rows: Sequence[Mapping[str, Any]], path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(OUTPUT_FIELDS))
+        writer = csv.DictWriter(fh, fieldnames=OUTPUT_FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     return path

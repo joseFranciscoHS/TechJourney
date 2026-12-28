@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -27,8 +28,8 @@ TABLE = RESULTS / "dbrain_v2_table.csv"
 def _image(*, clip=26.0, rescale=10.0, protocol=IMAGE_PROTOCOL_VERSION, roi=ROI_VOXELS):
     def block(psnr):
         return {
-            "full": {"psnr": psnr, "ssim": 0.4},
-            "roi": {"psnr": psnr, "ssim": 0.5},
+            "full": {"psnr": psnr, "ssim": 0.4, "mse": 10 ** (-psnr / 10)},
+            "roi": {"psnr": psnr, "ssim": 0.5, "mse": 10 ** (-psnr / 10)},
         }
 
     return {
@@ -231,3 +232,90 @@ def test_write_table_roundtrip(tmp_path):
         got = list(csv.DictReader(fh))
     assert got[0]["id"] == "x"
     assert float(got[0]["psnr_roi"]) == 26.0
+
+
+def _read_csv(path):
+    with path.open(newline="") as stream:
+        return {row["id"]: row for row in csv.DictReader(stream)}
+
+
+def test_csv_matches_raw_sources(tmp_path):
+    table = _read_csv(TABLE)
+    assert len(table) == 45
+    rebuilt = write_table(
+        build_table(results=RESULTS, root=ROOT), tmp_path / TABLE.name
+    )
+    assert rebuilt.read_bytes() == TABLE.read_bytes()
+    for row_id, row in table.items():
+        paths = [ROOT / path for path in row["source"].split(";")]
+        assert all(path.is_relative_to(ROOT) and path.is_file() for path in paths)
+        assert not any(Path(path).is_absolute() for path in row["source"].split(";"))
+        first = paths[0]
+        control, hardware = {}, {}
+        if first.suffix == ".jsonl":
+            raw = {
+                item["job_id"]: item
+                for item in map(json.loads, first.read_text().splitlines())
+            }[row_id]
+            image, dti = raw["image_metrics"], raw["dti_metrics"]
+            control, hardware = raw["control_metrics"], raw["hardware"]
+        elif first.suffix == ".json":
+            image, dti, manifest = (json.loads(path.read_text()) for path in paths)
+            hardware = manifest["hardware"]
+        else:
+            baseline = _read_csv(first)[row_id]
+            image = {
+                "variants": {
+                    "clip": {
+                        "full": {
+                            m: baseline[f"clip_{m}"] for m in ("psnr", "ssim", "mse")
+                        },
+                        "roi": {
+                            m: baseline[f"clip_{m}_roi"]
+                            for m in ("psnr", "ssim", "mse")
+                        },
+                    }
+                }
+            }
+            dti = (
+                baseline
+                if len(paths) == 1
+                else (
+                    _read_csv(paths[1])[row_id]
+                    if paths[1].suffix == ".csv"
+                    else json.loads(paths[1].read_text())
+                )
+            )
+        for scope, suffix in (("full", ""), ("roi", "_roi")):
+            for metric, value in image["variants"]["clip"][scope].items():
+                assert float(row[metric + suffix]) == pytest.approx(
+                    float(value), abs=1e-12, rel=0
+                )
+        for metric in ("fa_mae", "md_mae", "ad_mae", "rd_mae"):
+            field = metric if metric == "fa_mae" else metric + "_mm2_s"
+            value = dti.get(metric, dti.get(field))
+            if value not in (None, ""):
+                assert float(row[field]) == pytest.approx(
+                    float(value), abs=1e-12, rel=0
+                )
+            else:
+                assert row[field] == ""
+        for metric in ("n_params", "sec_per_volume"):
+            value = control.get(metric)
+            if value is None:
+                assert row[metric] == ""
+            else:
+                assert float(row[metric]) == pytest.approx(value, abs=1e-12, rel=0)
+        assert row["gpu_name"] == (hardware.get("gpu_name") or "")
+
+
+def test_psnr_and_mse_agree():
+    for row_id, row in _read_csv(TABLE).items():
+        for suffix in ("", "_roi"):
+            assert (
+                abs(
+                    float(row["psnr" + suffix])
+                    + 10 * math.log10(float(row["mse" + suffix]))
+                )
+                < 1e-3
+            ), (row_id, suffix)

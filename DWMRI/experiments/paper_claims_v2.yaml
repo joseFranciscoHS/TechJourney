@@ -1,0 +1,271 @@
+# Each placeholder is resolved from dbrain_v2_table.csv (or edge_report.json for
+# interior_gain). For differences, list the minuend first. Units match the paper.
+objective_intro:
+  fragment: >-
+    At \(\sigma=0.10\), DRCNet and Restormer Hybrid RGS reach ${drc} and ${rest}~dB PSNR-ROI, respectively, versus ${p2s}~dB for Patch2Self and ${mds}~dB for MD-S2S.
+  values:
+    drc: [value, psnr_roi, drcnet_rgs_k16_s010]
+    rest: [value, psnr_roi, restormer_rgs_k16_s010]
+    p2s: [value, psnr_roi, p2s_s010]
+    mds: [value, psnr_roi, mds2s_s010]
+angular_only:
+  fragment: >-
+    DRCNet Angular-Only reaches ${angular}~dB PSNR-ROI, below the noisy input (${noisy}~dB).
+  values:
+    angular: [value, psnr_roi, drcnet_angular_only_k16]
+    noisy: [value, psnr_roi, noisy_s010]
+spatial_only:
+  fragment: >-
+    DRCNet Spatial-Only reaches ${psnr}~dB PSNR-ROI, ${seq_gap}~dB below Sequential Hybrid and ${rgs_gap}~dB below Hybrid RGS; its FA-MAE is ${fa}.
+  values:
+    psnr: [value, psnr_roi, drcnet_spatial_only]
+    seq_gap: [delta, psnr_roi, drcnet_seq_k16, drcnet_spatial_only]
+    rgs_gap: [delta, psnr_roi, drcnet_rgs_k16_s010, drcnet_spatial_only]
+    fa: [value, fa_mae, drcnet_spatial_only]
+objective_rgs:
+  fragment: >-
+    DRCNet Hybrid RGS leads this ablation on all four quality metrics, reaching ${psnr}~dB PSNR-ROI and ${ssim} SSIM-ROI.
+  values:
+    psnr: [value, psnr_roi, drcnet_rgs_k16_s010]
+    ssim: [value, ssim_roi, drcnet_rgs_k16_s010]
+sampling:
+  fragment: >-
+    At \(K=16\), random sampling raises DRCNet PSNR-ROI from ${d_seq} to ${d_rgs}~dB (a ${d_gain}~dB gain) and lowers FA-MAE from ${d_fa0} to ${d_fa1}. For Restormer, PSNR-ROI rises from ${r_seq} to ${r_rgs}~dB (a ${r_gain}~dB gain) and FA-MAE falls from ${r_fa0} to ${r_fa1}.
+  values:
+    d_seq: [value, psnr_roi, drcnet_seq_k16]
+    d_rgs: [value, psnr_roi, drcnet_rgs_k16_s010]
+    d_gain: [delta, psnr_roi, drcnet_rgs_k16_s010, drcnet_seq_k16]
+    d_fa0: [value, fa_mae, drcnet_seq_k16]
+    d_fa1: [value, fa_mae, drcnet_rgs_k16_s010]
+    r_seq: [value, psnr_roi, restormer_seq_k16]
+    r_rgs: [value, psnr_roi, restormer_rgs_k16_s010]
+    r_gain: [delta, psnr_roi, restormer_rgs_k16_s010, restormer_seq_k16]
+    r_fa0: [value, fa_mae, restormer_seq_k16]
+    r_fa1: [value, fa_mae, restormer_rgs_k16_s010]
+sampling_interiors:
+  fragment: >-
+    Restricting the comparison to interior targets still gives PSNR-ROI gains of ${drc}~dB for DRCNet and ${rest}~dB for Restormer.
+  values:
+    drc: [interior_gain, psnr_roi, drcnet_seq_k16, drcnet_rgs_k16_s010]
+    rest: [interior_gain, psnr_roi, restormer_seq_k16, restormer_rgs_k16_s010]
+full_volume_error:
+  fragment: >-
+    For the four self-supervised denoisers in the main comparison, ${lo}--${hi}\% of the full-volume squared error lies outside the evaluation ROI.
+  values:
+    lo: [outside_roi_min, mse, p2s_s010, mds2s_s010, drcnet_rgs_k16_s010, restormer_rgs_k16_s010]
+    hi: [outside_roi_max, mse, p2s_s010, mds2s_s010, drcnet_rgs_k16_s010, restormer_rgs_k16_s010]
+k_series:
+  fragment: >-
+    For \(K=5,10,16,24,30\), DRCNet reaches ${d5}, ${d10}, ${d16}, ${d24}, and ${d30}~dB PSNR-ROI, while Restormer reaches ${r5}, ${r10}, ${r16}, ${r24}, and ${r30}~dB, respectively.
+  values:
+    d5: [value, psnr_roi, drcnet_rgs_k5]
+    d10: [value, psnr_roi, drcnet_rgs_k10]
+    d16: [value, psnr_roi, drcnet_rgs_k16_s010]
+    d24: [value, psnr_roi, drcnet_rgs_k24]
+    d30: [value, psnr_roi, drcnet_rgs_k30]
+    r5: [value, psnr_roi, restormer_rgs_k5]
+    r10: [value, psnr_roi, restormer_rgs_k10]
+    r16: [value, psnr_roi, restormer_rgs_k16_s010]
+    r24: [value, psnr_roi, restormer_rgs_k24]
+    r30: [value, psnr_roi, restormer_rgs_k30]
+k_tradeoff:
+  fragment: >-
+    Inference takes ${d_min}--${d_max}~s per volume for DRCNet and ${r_min}--${r_max}~s for Restormer. We retain \(K=16\) for cross-model comparisons because it minimizes FA-MAE for both backbones and maximizes DRCNet PSNR-ROI. Restormer peaks in PSNR-ROI at \(K=${r_k}\), ${r_gain}~dB above its \(K=16\) result.
+  values:
+    d_min: [value, sec_per_volume, drcnet_rgs_k5]
+    d_max: [value, sec_per_volume, drcnet_rgs_k30]
+    r_min: [value, sec_per_volume, restormer_rgs_k5]
+    r_max: [value, sec_per_volume, restormer_rgs_k30]
+    r_k: [peak_k, psnr_roi, Restormer]
+    r_gain: [delta, psnr_roi, restormer_rgs_k5, restormer_rgs_k16_s010]
+generic_2d:
+  fragment: >-
+    Plain-CNN-2D reaches ${plain}~dB PSNR-ROI, but its FA-MAE (${plain_fa}) is worse than that of the noisy input (${noisy_fa}). Res-CNN-2D reaches ${res}~dB PSNR-ROI and has the lowest MD-MAE in this table (\(${res_md}\times10^{-5}~\mathrm{mm^2/s}\)).
+  values:
+    plain: [value, psnr_roi, plain_cnn_2d_k16]
+    plain_fa: [value, fa_mae, plain_cnn_2d_k16]
+    noisy_fa: [value, fa_mae, noisy_s010]
+    res: [value, psnr_roi, res_cnn_2d_k16]
+    res_md: [value, md_mae_mm2_s, res_cnn_2d_k16]
+restormer_2d:
+  fragment: >-
+    Restormer-2D reaches ${p2}~dB PSNR-ROI and ${s2} SSIM-ROI, compared with ${p3}~dB and ${s3} for baseline Restormer3D. Its MD-MAE is lower, but its FA-MAE is higher (${fa2} versus ${fa3}). Inference takes ${t2} versus ${t3}~s per volume, a \( ${speed}\times \) speedup.
+  values:
+    p2: [value, psnr_roi, restormer_2d_k16]
+    p3: [value, psnr_roi, restormer_rgs_k16_s010]
+    s2: [value, ssim_roi, restormer_2d_k16]
+    s3: [value, ssim_roi, restormer_rgs_k16_s010]
+    fa2: [value, fa_mae, restormer_2d_k16]
+    fa3: [value, fa_mae, restormer_rgs_k16_s010]
+    t2: [value, sec_per_volume, restormer_2d_k16]
+    t3: [value, sec_per_volume, restormer_rgs_k16_s010]
+    speed: [ratio, sec_per_volume, restormer_rgs_k16_s010, restormer_2d_k16]
+large_3d:
+  fragment: >-
+    Large Restormer3D reaches ${psnr}~dB PSNR-ROI, a ${gain}~dB gain over baseline Restormer3D, without achieving the best SSIM-ROI or MD-MAE. Its FA-MAE increases from ${fa0} to ${fa1}. At ${time}~s per volume it costs \( ${ratio3}\times \) as much as baseline Restormer3D and \( ${ratio2}\times \) as much as Restormer-2D.
+  values:
+    psnr: [value, psnr_roi, restormer3d_large_k16]
+    gain: [delta, psnr_roi, restormer3d_large_k16, restormer_rgs_k16_s010]
+    fa0: [value, fa_mae, restormer_rgs_k16_s010]
+    fa1: [value, fa_mae, restormer3d_large_k16]
+    time: [value, sec_per_volume, restormer3d_large_k16]
+    ratio3: [ratio, sec_per_volume, restormer3d_large_k16, restormer_rgs_k16_s010]
+    ratio2: [ratio, sec_per_volume, restormer3d_large_k16, restormer_2d_k16]
+cnn_cost:
+  fragment: >-
+    Plain-CNN-2D takes ${plain}~s, Res-CNN-2D ${res}~s, and DRCNet3D ${drc}~s per target volume.
+  values:
+    plain: [value, sec_per_volume, plain_cnn_2d_k16]
+    res: [value, sec_per_volume, res_cnn_2d_k16]
+    drc: [value, sec_per_volume, drcnet_rgs_k16_s010]
+noise_endpoints:
+  fragment: >-
+    From \(\sigma=0.05\) to \(0.20\), MP-PCA drops from ${mp0} to ${mp1}~dB PSNR-ROI, DRCNet from ${d0} to ${d1}~dB, and Restormer from ${r0} to ${r1}~dB. MP-PCA ranks first at all four levels, although it leads MD-S2S by only ${gap}~dB at \(\sigma=0.20\).
+  values:
+    mp0: [value, psnr_roi, mppca_s005]
+    mp1: [value, psnr_roi, mppca_s020]
+    d0: [value, psnr_roi, drcnet_rgs_k16_s005]
+    d1: [value, psnr_roi, drcnet_rgs_k16_s020]
+    r0: [value, psnr_roi, restormer_rgs_k16_s005]
+    r1: [value, psnr_roi, restormer_rgs_k16_s020]
+    gap: [delta, psnr_roi, mppca_s020, mds2s_s020]
+noise_low:
+  fragment: >-
+    At \(\sigma=0.05\), DRCNet (${drc}~dB) and Restormer (${rest}~dB) score higher in PSNR-ROI than Patch2Self (${p2s}~dB) and MD-S2S (${mds}~dB). Restormer also has lower FA-MAE than DRCNet, but only MP-PCA improves on the noisy input's FA-MAE of ${noisy}.
+  values:
+    drc: [value, psnr_roi, drcnet_rgs_k16_s005]
+    rest: [value, psnr_roi, restormer_rgs_k16_s005]
+    p2s: [value, psnr_roi, p2s_s005]
+    mds: [value, psnr_roi, mds2s_s005]
+    noisy: [value, fa_mae, noisy_s005]
+noise_high:
+  fragment: >-
+    At \(\sigma=0.15\), DRCNet reaches ${d15}~dB PSNR-ROI, below MP-PCA (${mp15}~dB), MD-S2S (${mds15}~dB), and Patch2Self (${p15}~dB). At \(\sigma=0.20\), MD-S2S (${mds20}~dB) and Restormer (${r20}~dB) both exceed DRCNet (${d20}~dB), which is slightly above Patch2Self (${p20}~dB).
+  values:
+    d15: [value, psnr_roi, drcnet_rgs_k16_s015]
+    mp15: [value, psnr_roi, mppca_s015]
+    mds15: [value, psnr_roi, mds2s_s015]
+    p15: [value, psnr_roi, p2s_s015]
+    mds20: [value, psnr_roi, mds2s_s020]
+    r20: [value, psnr_roi, restormer_rgs_k16_s020]
+    d20: [value, psnr_roi, drcnet_rgs_k16_s020]
+    p20: [value, psnr_roi, p2s_s020]
+film_overhead:
+  fragment: 'FiLM adds ${drc}\% parameters to DRCNet and ${rest}\% to Restormer.'
+  values:
+    drc: [relative, n_params, drcnet_film_k16, drcnet_rgs_k16_s010]
+    rest: [relative, n_params, restormer_film_k16, restormer_rgs_k16_s010]
+film_drcnet:
+  fragment: >-
+    With FiLM, DRCNet PSNR falls by ${psnr}~dB and PSNR-ROI by ${roi}~dB; FA-MAE increases by ${fa}\% and MD-MAE by ${md}\%.
+  values:
+    psnr: [delta, psnr, drcnet_rgs_k16_s010, drcnet_film_k16]
+    roi: [delta, psnr_roi, drcnet_rgs_k16_s010, drcnet_film_k16]
+    fa: [relative, fa_mae, drcnet_film_k16, drcnet_rgs_k16_s010]
+    md: [relative, md_mae_mm2_s, drcnet_film_k16, drcnet_rgs_k16_s010]
+film_restormer:
+  fragment: >-
+    For Restormer, FiLM raises PSNR by ${psnr}~dB and PSNR-ROI by ${roi}~dB, increases FA-MAE by ${fa}\%, and lowers MD-MAE by ${md}\%.
+  values:
+    psnr: [delta, psnr, restormer_film_k16, restormer_rgs_k16_s010]
+    roi: [delta, psnr_roi, restormer_film_k16, restormer_rgs_k16_s010]
+    fa: [relative, fa_mae, restormer_film_k16, restormer_rgs_k16_s010]
+    md: [reduction_1dp, md_mae_mm2_s, restormer_film_k16, restormer_rgs_k16_s010]
+main_k:
+  fragment: >-
+    DRCNet peaks at \(K=${d_k}\) with ${d_psnr}~dB PSNR-ROI, whereas Restormer peaks at \(K=${r_k}\) with ${r_psnr}~dB and ${r_fa} FA-MAE.
+  values:
+    d_k: [peak_k, psnr_roi, DRCNet]
+    r_k: [peak_k, psnr_roi, Restormer]
+    d_psnr: [value, psnr_roi, drcnet_rgs_k16_s010]
+    r_psnr: [value, psnr_roi, restormer_rgs_k5]
+    r_fa: [value, fa_mae, restormer_rgs_k5]
+main_baselines:
+  fragment: >-
+    MP-PCA reaches ${mp}~dB PSNR-ROI and ${mp_fa} FA-MAE, with MD-MAE of \(${mp_md}\times10^{-5}~\mathrm{mm^2/s}\). Patch2Self reaches ${p}~dB, but its FA-MAE (${p_fa}) is higher than that of the noisy input. Among the self-supervised denoisers in the main comparison, MD-S2S has the highest PSNR-ROI (${m}~dB) and lowest FA-MAE (${m_fa}).
+  values:
+    mp: [value, psnr_roi, mppca_s010]
+    mp_fa: [value, fa_mae, mppca_s010]
+    mp_md: [value, md_mae_mm2_s, mppca_s010]
+    p: [value, psnr_roi, p2s_s010]
+    p_fa: [value, fa_mae, p2s_s010]
+    m: [value, psnr_roi, mds2s_s010]
+    m_fa: [value, fa_mae, mds2s_s010]
+main_drcnet:
+  fragment: >-
+    DRCNet-Hybrid-RGS reaches ${psnr}~dB full-volume PSNR, ${ssim} SSIM, and ${roi}~dB PSNR-ROI. Relative to Patch2Self, its PSNR-ROI is ${gain}~dB higher and ROI MSE is ${mse}\% lower; it trails MD-S2S by ${gap}~dB PSNR-ROI. Its FA-MAE of ${fa} is lower than Patch2Self's.
+  values:
+    psnr: [value, psnr, drcnet_rgs_k16_s010]
+    ssim: [value, ssim, drcnet_rgs_k16_s010]
+    roi: [value, psnr_roi, drcnet_rgs_k16_s010]
+    gain: [delta, psnr_roi, drcnet_rgs_k16_s010, p2s_s010]
+    mse: [reduction, mse_roi, drcnet_rgs_k16_s010, p2s_s010]
+    gap: [delta, psnr_roi, mds2s_s010, drcnet_rgs_k16_s010]
+    fa: [value, fa_mae, drcnet_rgs_k16_s010]
+main_restormer:
+  fragment: >-
+    At the shared operating point, Restormer-Hybrid-RGS reaches ${psnr}~dB full-volume PSNR and ${roi}~dB PSNR-ROI, with ${fa} FA-MAE and \(${md}\times10^{-5}~\mathrm{mm^2/s}\) MD-MAE. It takes ${time}~s per target volume.
+  values:
+    psnr: [value, psnr, restormer_rgs_k16_s010]
+    roi: [value, psnr_roi, restormer_rgs_k16_s010]
+    fa: [value, fa_mae, restormer_rgs_k16_s010]
+    md: [value, md_mae_mm2_s, restormer_rgs_k16_s010]
+    time: [value, sec_per_volume, restormer_rgs_k16_s010]
+main_supervised:
+  fragment: >-
+    Supervised DRCNet reaches ${dp}~dB PSNR-ROI, a ${dg}~dB gain over its self-supervised counterpart, and supervised Restormer reaches ${rp}~dB, a ${rg}~dB gain. Only supervised DRCNet improves the noisy input's MD-MAE in the main comparison (from ${noisy} to ${dmd} in units of \(10^{-5}~\mathrm{mm^2/s}\)). Supervised Restormer's MD-MAE of \(${rmd}\times10^{-5}~\mathrm{mm^2/s}\) is unusually high and remains unexplained.
+  values:
+    dp: [value, psnr_roi, drcnet_supervised_s010]
+    dg: [delta, psnr_roi, drcnet_supervised_s010, drcnet_rgs_k16_s010]
+    rp: [value, psnr_roi, restormer_supervised_s010]
+    rg: [delta, psnr_roi, restormer_supervised_s010, restormer_rgs_k16_s010]
+    noisy: [value, md_mae_mm2_s, noisy_s010]
+    dmd: [value, md_mae_mm2_s, drcnet_supervised_s010]
+    rmd: [value, md_mae_mm2_s, restormer_supervised_s010]
+abstract_primary:
+  fragment: >-
+    At \(\sigma=0.10\), DRCNet-Hybrid-RGS reaches ${drc}~dB PSNR-ROI, above Patch2Self (${p2s}~dB) and near MD-S2S (${mds}~dB), using 16 rather than 60 input volumes per sample.
+  values:
+    drc: [value, psnr_roi, drcnet_rgs_k16_s010]
+    p2s: [value, psnr_roi, p2s_s010]
+    mds: [value, psnr_roi, mds2s_s010]
+abstract_rest:
+  fragment: >-
+    Restormer reaches its best PSNR-ROI at \(K=${k}\) (${psnr}~dB).
+  values:
+    k: [peak_k, psnr_roi, Restormer]
+    psnr: [value, psnr_roi, restormer_rgs_k5]
+abstract_sampling:
+  fragment: >-
+    Across two backbones, random sampling improves PSNR-ROI over sequential windows by approximately \(${drc}\)--\(${rest}\)~dB at matched inference budget for one seed.
+  values:
+    drc: [delta_1dp, psnr_roi, drcnet_rgs_k16_s010, drcnet_seq_k16]
+    rest: [delta_1dp, psnr_roi, restormer_rgs_k16_s010, restormer_seq_k16]
+abstract_large:
+  fragment: >-
+    The large volumetric model improves PSNR-ROI over the baseline at about \(${cost}\times\) the inference cost, without the best SSIM-ROI or MD-MAE in the architecture comparison.
+  values:
+    cost: [ratio, sec_per_volume, restormer3d_large_k16, restormer_rgs_k16_s010]
+intro_sampling:
+  fragment: >-
+    At the same subset size and inference budget, random sampling raises D-Brain PSNR-ROI by about ${drc}--${rest}~dB in the two measured backbones for one seed.
+  values:
+    drc: [delta_1dp, psnr_roi, drcnet_rgs_k16_s010, drcnet_seq_k16]
+    rest: [delta_1dp, psnr_roi, restormer_rgs_k16_s010, restormer_seq_k16]
+discussion_large:
+  fragment: >-
+    Large Restormer3D recovers part of the baseline's image-domain deficit at \( ${cost}\times \) the inference time, but neither SSIM-ROI nor MD-MAE is best in the dimensionality table.
+  values:
+    cost: [ratio, sec_per_volume, restormer3d_large_k16, restormer_rgs_k16_s010]
+conclusion_primary:
+  fragment: >-
+    At \(\sigma=0.10\), the DRCNet instance exceeds Patch2Self and approaches MD-S2S in PSNR-ROI (${drc} versus ${mds}~dB) with 16 rather than 60 volumes per sample.
+  values:
+    drc: [value, psnr_roi, drcnet_rgs_k16_s010]
+    mds: [value, psnr_roi, mds2s_s010]
+conclusion_noise:
+  fragment: >-
+    This ranking does not hold uniformly across noise levels: at \(\sigma=0.15\), DRCNet scores ${drc}~dB versus Patch2Self's ${p2s}~dB.
+  values:
+    drc: [value, psnr_roi, drcnet_rgs_k16_s015]
+    p2s: [value, psnr_roi, p2s_s015]

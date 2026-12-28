@@ -20,23 +20,23 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-12-23 (Tier 0b cerrado en local: tabla v2, Patch2Self 4 σ, borde secuencial) |
+| Última actualización | 2026-12-28 (manuscrito actualizado con el protocolo y las métricas v2 de D-Brain) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | Reescribir el manuscrito con [`experiments/tier0b_results/dbrain_v2_table.csv`](tier0b_results/dbrain_v2_table.csv). La lista de afirmaciones que cambian está abajo. El `.tex` todavía no se tocó. No hay job ni studio encendido |
+| Meta inmediata | Revisar con el asesor el manuscrito v2 y acordar el alcance de Tier 1. No se inició ningún job en esta actualización. |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
-| Figuras | Generadas (arquitecturas Paper Banana, paneles cualitativos D-Brain, fixels Stanford) |
-| Veredicto global | **Suficiente para graduarse con una condición nueva:** las columnas FA/MD de D-Brain son inválidas (bug de tabla de gradientes) y deben recalcularse antes de defender. No listo para journal fuerte. Ver Evaluación 2. |
+| Figuras | Las seis figuras de D-Brain actualizadas desde el CSV v2 y los arrays verificados; arquitecturas y paneles Stanford sin cambios. |
+| Veredicto global | La condición de la Evaluación 2 (corregir imagen y tensor de D-Brain) ya está atendida. La contribución es el contexto angular reducido por muestra; no se demuestra superioridad sobre MD-S2S ni equivalencia estadística. Siguen pendientes la revisión del asesor y la evidencia de Tier 1/2 para publicación. |
 
 ## Próximo paso
 
 Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este documento completo.
 
-- **La Evaluación 2 (2026-11-29) cambió las prioridades.** La revisión de código encontró bugs de medición que invalidan todas las columnas FA/MD de D-Brain, la fila de MD-S2S, las filas "supervised" y la brecha secuencial vs RGS. **No correr Tier 1 ni MD-S2S en Lightning hasta cerrar Tier 0b**: los jobs heredarían los mismos bugs.
+- **La Evaluación 2 (2026-11-29) cambió las prioridades.** Los bugs detectados en FA/MD, MD-S2S, las filas supervisadas y la comparación secuencial se corrigieron en Tier 0b. Usar sus protocolos v2 en los siguientes experimentos.
 - **Próxima acción sugerida (en orden):**
   1. **Local, sin GPU (Tier 0b, parte A):** gtab ExploreDTI corregida (`src/utils/gradients.py`). Stack DTI único y ROI = `Ω_ROI^eval` ya en los 7 brazos (`evaluate_dti_canonical`). Recálculo DTI por fila en `tmp/dti_v2/`. Protocolo de imagen v2 (clip principal, rescale en el apéndice) y fila *noisy input* en `tmp/image_v2/`. Parche de layout de MD-S2S hecho. Evaluación secuencial hecha (ventana clamped). Checkpoints estrictos, inferencia sembrada, rutas sin colisión y Plain-CNN-2D hechos.
   2. **Tier 0b cerrado en local (2026-12-23).** Infer y retrain ya estaban en el job `tier0b-l4-d13d`. El post no hace falta: las métricas v2 salen de los registries y de los JSON de MD-S2S. Tabla: [`tier0b_results/dbrain_v2_table.csv`](tier0b_results/dbrain_v2_table.csv).
-  3. **Manuscrito:** reescribir protocolo de evaluación y narrativa con los números de esa tabla (lista "Afirmaciones del `.tex` que cambian"). Conviene ver con el asesor qué contribución queda en pie antes de gastar GPU en Tier 1.
+  3. **Manuscrito v2 (2026-12-28):** tablas, figuras y narrativa actualizadas. Revisar con el asesor la contribución y la discusión antes de gastar GPU en Tier 1.
   4. Después: Tier 1 corregido y la propuesta S²-Hybrid (Tier 2).
 
 ## Entorno y flujo de GPU (Lightning AI)
@@ -69,7 +69,7 @@ Referencia detallada: plan `tesis_dwmri_evaluacion` (ver "Registro de planes").
 
 - **Superado por la Evaluación 2.** El diagnóstico de MD-S2S de esta sección ("no es un desajuste de referencia/layout") era incorrecto: la referencia sí es la GT correcta, pero las utilidades compartidas reciben el eje equivocado. La fila `num_volumes_24` es una corrida obsoleta (anterior al fix de de-normalización) y se descarta. Detalle en [`2026-11-29_review_code_mds2s.md`](../src/discussion/threads/2026-11-29_review_code_mds2s.md).
 
-### Tier 0b — Corrección de la medición (cerrado en local, 2026-12-23; el `.tex` sigue pendiente)
+### Tier 0b — Corrección de la medición (cerrado en local, 2026-12-23; integrado al `.tex` el 2026-12-28)
 
 Parte A, local sin GPU:
 - [x] Decodificar la b-matrix ExploreDTI `[bxx, 2bxy, 2bxz, byy, 2byz, bzz]` en [`src/utils/gradients.py`](../src/utils/gradients.py) y `DBrainDataLoader.load_gradient_table`. Condición del diseño direccional en el archivo real: **1.58** (antes 1.1e8). Slab central de la GT b2500: mediana de FA **0.368**, mediana de MD **6.68e-4 mm²/s**; la compuerta de sanidad pasa. Tests: `tests/test_dbrain_gradient_table.py`, `tests/test_rewrite_dbrain_bvecs.py`. Sidecars locales reescritos en `tmp/paper_final_k16_dbrain_exports/arrays/*/bvecs` (respaldo `bvecs.corrupt_bmatrix_cols345`).
@@ -79,7 +79,7 @@ Parte A, local sin GPU:
   - **Listas (v2, ROI 506452, DIPY 1.12.1; MD/AD/RD en mm²/s):** noisy σ=0.10: FA 0.0464, MD 5.95e-5. MP-PCA re-corrido en CPU con salida nativa, σ 0.05/0.10/0.15/0.20: FA 0.0151/0.0253/0.0371/0.0532, MD 3.78e-5/7.32e-5/1.10e-4/1.49e-4. P2S σ=0.10: FA 0.0615, MD 7.59e-5. Las métricas de imagen de MP-PCA (PSNR-ROI 33.33/28.44/25.54/23.55) y P2S (21.31) reproducen el paper, así que es la misma realización de ruido.
   - **Observación:** MP-PCA y P2S empeoran el MD frente al input ruidoso, y P2S también el FA. El array viejo de MP-PCA (con rescale) daba MD 5.71e-5, mejor que el nativo: el MD es sensible a la escala de intensidad (relevante para la decisión solo-clip vs rescale).
   - **No hay arrays válidos de filas neuronales.** Los exports locales de DRCNet3D/Restormer3D se infirieron sobre el ruido de la semilla **91022** (`export_dbrain_qualitative_volumes.sh` fijaba `train.seed=91022`; corregido a 91021). La correlación del residuo con el ruido 91021 es 0.13/0.11, frente a 0.25/0.35 con 91022. Las 29 filas restantes quedan `pending_lightning`/`pending_retrain` en el inventario.
-  - **Pendiente:** editar las tablas del `.tex` (unidad y nota "a.u.") cuando todas las filas tengan números; las figuras cualitativas de D-Brain usan esos exports con otra realización.
+  - **Resuelto el 2026-12-28:** las tablas reportan unidades físicas y las figuras cualitativas usan los arrays validados contra el CSV v2 (ver cierre del manuscrito).
 - [x] Añadir la fila *noisy input* a las tablas. Números v2 listos en la tabla consolidada; falta escribirlos en el `.tex`. Salida: [`tmp/image_v2/dbrain_image_rows.csv`](../tmp/image_v2/dbrain_image_rows.csv). Herramienta: `python -m paper_eval.dbrain_image_rows`. σ=0.10, variante clip (la del paper): PSNR 17.83, SSIM 0.3125, MSE 0.01648, PSNR-ROI 20.01, SSIM-ROI 0.3800, MSE-ROI 0.00999; FA-MAE 0.0464, MD-MAE 5.95e-5 mm²/s (idéntico a `tmp/dti_v2/`). Las cuatro σ (0.05/0.10/0.15/0.20), clip PSNR / PSNR-ROI: 23.92/26.01, 17.83/20.01, 14.30/16.57, 11.81/14.17. FA 0.0237/0.0464/0.0667/0.0848, MD 3.15e-5/5.95e-5/8.42e-5/1.10e-4. Clip y rescale difieren ≤ 0.005 dB en el input ruidoso.
 - [x] Decidir el post-proceso de evaluación: **solo-clip es el número principal** (lo que ya dice el paper, línea 655). El rescale min–max por volumen queda como variante de apéndice. Un solo `evaluate_image_canonical` calcula las dos; `metrics.json` guarda el clip y `image_metrics.json` guarda ambas (`image_protocol_version == 2`). Los seis productores de tablas D-Brain lo usan (DRCNet/Restormer 3D, ambos 2D, P2S, MP-PCA). Los flags `rescale_to_01` del manifest se ignoran y se anotan en `run_manifest.json`. Los colectores etiquetan filas viejas como `image_postprocess=rescale_per_volume` (no se borran: son válidas, con otra política). Tests: `tests/test_image_protocol.py`, `tests/test_dbrain_image_rows.py`.
   - **Efecto medido en los arrays que ya existen (rescale − clip, PSNR / PSNR-ROI):** MP-PCA σ 0.05/0.10/0.15/0.20: +3.80/−0.57, +2.99/+1.18, +3.46/+2.61, +4.03/+3.95 dB. El PSNR-ROI del paper (33.33/28.44/25.54/23.55) es la variante rescale; con clip queda 33.90/27.27/22.93/19.60. P2S σ=0.10: rescale **empeora** (−1.70 / −3.74 dB). Con clip, P2S supera al input ruidoso en PSNR full (19.36 > 17.83); con rescale queda por debajo (17.66). La correlación del residuo de P2S con la semilla 91021 es 0.112 frente a 0.111 con 91022: el margen 0.02 de `check_noise_realization` no aplica a un denoiser que ya quitó el ruido; se acepta si la semilla esperada gana.
@@ -127,9 +127,18 @@ python -m mds2s.run --dataset dbrain --skip-train --checkpoint "$PAPER_OUT/mds2s
 - [x] Filas "supervised": re-entrenadas con target limpio en la ola `retrain`. DRCNet supervised PSNR-ROI 29.48 y MD-MAE 4.06e-5 (mejor que el input ruidoso). Restormer supervised PSNR-ROI 27.08, pero MD-MAE 2.63e-4, más de 4 veces el input ruidoso: marcada en la tabla, no usarla como cota superior sin revisarla.
 - [x] Re-inferir y re-entrenar las filas D-Brain de protocolo v2. Métricas en [`tier0b_results/dbrain_v2_table.csv`](tier0b_results/dbrain_v2_table.csv). El inventario YAML todavía dice `pending_*`; las tablas del paper se alimentan de la CSV versionada.
 
-### Afirmaciones del `.tex` que cambian (protocolo v2, clip, ROI 506452)
+### Cierre del manuscrito v2
 
-Fuente: [`tier0b_results/dbrain_v2_table.csv`](tier0b_results/dbrain_v2_table.csv). PSNR en dB, redondeo a 2 decimales como el paper. El `.tex` no se editó en este cierre. Una sola semilla: las diferencias de 0.4–0.5 dB no tienen intervalo.
+- [x] Actualizar las seis tablas D-Brain con [`paper_tables.py`](../src/paper_eval/paper_tables.py). La [fuente consolidada](tier0b_results/dbrain_v2_table.csv) mantiene las 45 filas y sus valores originales, añade MSE, parámetros, tiempos medidos y GPU, y enlaza cada fila a su fuente cruda.
+- [x] Actualizar resultados, Métodos, abstract, discusión y conclusión en el [manuscrito](../paper/Sepulveda_dwmri_restormer.tex). Los fragmentos auditables y sus operaciones están en [`paper_claims_v2.yaml`](paper_claims_v2.yaml). Incluye WLS, seis b0 limpios, MD en unidades físicas, entrenamiento 2D en una sola etapa, ventana secuencial clamped, 192 predicciones por volumen en los brazos DRCNet/Restormer, y hardware/tiempos diferenciados de Stanford.
+  - Los tiempos de entrenamiento se estimaron con `control_metrics.sec_per_epoch × train_config.epochs`, sin incluir reconstrucción, en los registries locales de `tmp/paper_final_k16_out/`, `tmp/paper_final_k16_rerun_20260628T042410Z/` y `tmp/paper_final_k16_restormer3d_large/`. La corrida DRCNet de 1.159 h se presenta como 1.2 h al redondear a un decimal.
+- [x] Regenerar las tres figuras numéricas desde el CSV; las líneas de MP-PCA, Patch2Self y MD-S2S no presuponen tiempos. Regenerar las tres cualitativas con los seis brazos verificados contra PSNR-ROI v2 y máscara de 506,452 vóxeles. Solo se descargó el export nativo de MD-S2S de `tier0b-l4-d13d`; no se repitió inferencia en GPU.
+- [x] Validación local: Ruff y `paper_tables --check` pasan; pytest completo: 417 aprobadas, 8 omitidas (pruebas opt-in con datos reales o CUDA). [PDF](../paper/Sepulveda_dwmri_restormer.pdf) de 46 páginas sin referencias indefinidas, con las 42 filas renderizadas de las seis tablas cotejadas con el generador. Se conservaron los valores de notación, calendario de entrenamiento y Stanford.
+- [ ] Revisar con el asesor la contribución redactada y discutir la alerta de MD de Restormer supervisado y las réplicas previstas. La brecha de 0.18 dB respecto de MD-S2S es descriptiva, no una prueba de equivalencia.
+
+### Afirmaciones del `.tex` que cambian (registro histórico de Tier 0b)
+
+Fuente: [`tier0b_results/dbrain_v2_table.csv`](tier0b_results/dbrain_v2_table.csv). Las líneas y los números viejos corresponden al diagnóstico del 2026-12-23; para la redacción final ver el [manuscrito](../paper/Sepulveda_dwmri_restormer.tex) y sus [afirmaciones auditables](paper_claims_v2.yaml). Una sola semilla: las diferencias de 0.4–0.5 dB no tienen intervalo.
 
 | Línea | Afirmación actual | Número viejo | Número v2 |
 | --- | --- | --- | --- |
@@ -293,3 +302,4 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-13 | **Probe d13 y smoke en L4.** El NIfTI b2500 abrió con forma `(128, 128, 97, 66)`. Smoke del job `tier0b-l4-d13d`: PASS=8 WARN=1 FAIL=0 (WARN `plain_cnn_2d_k16__smoke`, 0.20 h). Infer sigue en esa L4. La compuerta ya no exige `objective_mode` cuando el registry no lo trae (Restormer y 2D). |
 | 2026-12-20 | **Infer y retrain cerrados; post detenido.** Infer 29/29, 24.38 h, 0 FAIL. Retrain 4/4, 11.71 h; la compuerta supervised ahora mira `regime` y `reconstruct.mask_p`, no `train.mask_p`. Post falló en `drcnet_angular_only_k16`: la correlación del residuo no distingue la semilla 91021 (0.0902) de 91022 (0.0897), y el PSNR-ROI 18.26 queda bajo el ruidoso 20.01. Los artefactos están en los jobs, no en el disco del studio. Nada quedó encendido. |
 | 2026-12-23 | **Tier 0b cerrado en local.** Registries y JSON de MD-S2S versionados en `experiments/tier0b_results/`. `paper_eval.tier0b_table` escribe `dbrain_v2_table.csv` (45 filas). Patch2Self σ=0.10 reprodujo 25.05 dB; σ=0.05/0.15/0.20 corridos en CPU. `edge_report.json`: 2 pares, `retrain_edge=false`. Lista de claims del `.tex` añadida. El manuscrito no se reescribió. |
+| 2026-12-28 | **Manuscrito D-Brain v2.** Seis tablas generadas y seis figuras regeneradas; protocolo, resultados y narrativa corregidos. Ver [cierre del manuscrito v2](#cierre-del-manuscrito-v2) para fuentes y pendientes. |

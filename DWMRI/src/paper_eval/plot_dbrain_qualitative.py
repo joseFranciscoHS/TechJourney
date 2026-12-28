@@ -1,329 +1,264 @@
 #!/usr/bin/env python3
-"""Compose D-Brain multi-method qualitative + FA/MD preservation panels.
+"""Render D-Brain v2 qualitative panels from the exact main-table arms.
 
-Expects staged/exported volumes under
-`tmp/paper_final_k16_dbrain_exports/arrays/<arm>/denoised_<arm>.npy`
-with matching bvals/bvecs (see stage_dbrain_baseline_arrays + hybrid export).
-
-Skips missing arms so partial trees still render; paper wiring should wait
-until hybrids + MDS2S are present.
-
-Usage (from DWMRI/src):
-  python -m paper_eval.plot_dbrain_qualitative
-  python -m paper_eval.plot_dbrain_qualitative --require-hybrids
+Run from DWMRI: ``uv run python -m paper_eval.plot_dbrain_qualitative``.
+The inventory locates the phantom and local baselines. Place the two physical
+Hybrid RGS exports and the native MD-S2S export from tier0b-l4-d13d under
+``tmp/tier0b/edge_arrays/<row_id>/`` (override with ``--arrays``).
 """
 
-from __future__ import annotations
-
 import argparse
+import gc
 import logging
 from pathlib import Path
-from typing import List, Optional, Tuple
+from tempfile import TemporaryDirectory
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-from paper_eval.dti_metrics import compute_dti_maps
+from paper_eval.dbrain_dti_rows import (
+    array_dwi_native01,
+    load_inventory,
+    load_reference,
+)
+from paper_eval.dbrain_image_rows import (
+    load_arm_dwi01,
+    load_image_inventory,
+    noisy_dwi01,
+)
+from paper_eval.dti_metrics import assemble_canonical_dti_stack, compute_dti_maps
+from paper_eval.paper_tables import MAIN_IDS, ROOT, TABLE, load_table
+from paper_eval.tier0b_gates import ROI_VOXELS
 from utils.eval_protocol import compute_roi_mask
 
-logging.basicConfig(level=logging.INFO)
-
-ROOT = Path(__file__).resolve().parents[2]
-ARRAYS = ROOT / "tmp" / "paper_final_k16_dbrain_exports" / "arrays"
-OUT = ROOT / "paper" / "figures"
-
-# Main qualitative columns (order matters for the paper panel).
-QUAL_ARMS = [
-    ("noisy", "Noisy"),
-    ("mppca", "MP-PCA"),
-    ("p2s", "Patch2Self"),
-    ("mds2s", "MD-S2S"),
-    ("drcnet3d", "DRCNet-Hybrid-RGS"),
-    ("restormer3d", "Restormer-Hybrid-RGS"),
-    ("gt", "Clean"),
-]
-
-# FA/MD panel: reference first, then denoisers (no separate clean error column).
-FAMD_ARMS = [
-    ("gt", "Clean"),
-    ("noisy", "Noisy"),
-    ("mppca", "MP-PCA"),
-    ("p2s", "Patch2Self"),
-    ("mds2s", "MD-S2S"),
-    ("drcnet3d", "DRCNet"),
-    ("restormer3d", "Restormer"),
-]
+OUT = ROOT / "paper/figures"
+ARRAYS = Path("tmp/tier0b/edge_arrays")
+LABELS = (
+    "Noisy input",
+    "MP-PCA",
+    "Patch2Self",
+    "MD-S2S",
+    "DRCNet-Hybrid-RGS",
+    "Restormer-Hybrid-RGS",
+)
+LOGGER = logging.getLogger(__name__)
 
 
-def _load_arm(arm: str) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    arm_dir = ARRAYS / arm
-    npy = arm_dir / f"denoised_{arm}.npy"
-    if not npy.exists():
-        logging.warning("missing %s", npy)
-        return None
-    vol = np.load(npy).astype(np.float32)
-    bvals = np.loadtxt(arm_dir / "bvals")
-    bvecs = np.loadtxt(arm_dir / "bvecs")
-    if bvecs.shape[0] == 3:
-        bvecs = bvecs.T
-    return vol, bvals, bvecs
+def per_gradient_roi(gt_full01, *, nb0, threshold):
+    """Canonical ROI uses the normalized DWI reference, not the physical stack or b0s."""
+    return compute_roi_mask(gt_full01[..., nb0:], threshold)
 
 
-def _pick_slice(vol: np.ndarray) -> int:
-    return int(vol.shape[2] // 2)
+def check_arm(row_id, dwi01, gt01, roi, table):
+    """Return per-direction clipped ROI MSE only if pooled PSNR matches the CSV."""
+    count = int(roi.sum())
+    if count != ROI_VOXELS or dwi01.shape != gt01.shape or roi.shape != gt01.shape[:-1]:
+        raise ValueError(f"figure_arm_mismatch {row_id}: shape or ROI ({count} voxels)")
+    # Reduce directions separately to bound working memory.
+    errors = []
+    for grad in range(gt01.shape[-1]):
+        data = np.asarray(dwi01[..., grad])
+        if not np.isfinite(data).all():
+            raise ValueError(f"figure_arm_mismatch {row_id}: non-finite output")
+        resid = np.clip(data[roi], 0, 1) - gt01[..., grad][roi]
+        errors.append(np.mean(resid**2, dtype=np.float64))
+    expected = float(table[row_id]["psnr_roi"])
+    pooled = float(np.mean(errors))
+    peak = float(gt01[roi].max()) if pooled else 1.0
+    score = 10 * np.log10(peak**2 / pooled) if pooled else np.inf
+    if not np.isfinite(score) or abs(score - expected) > 1e-3:
+        raise ValueError(
+            f"figure_arm_mismatch {row_id}: expected {expected:.5f}, got {score:.5f}"
+        )
+    LOGGER.info("%s: PSNR-ROI %.5f dB (%d voxels)", row_id, score, count)
+    return np.asarray(errors)
 
 
-def _pick_dwi_index(bvals: np.ndarray) -> int:
-    dw = np.where(np.asarray(bvals) > 100)[0]
-    return int(dw[len(dw) // 2]) if len(dw) else 0
+def _arm_volumes(root, arrays, table, ref, ref_cfg, image_rows):
+    noisy = MAIN_IDS[0]
+    yield (
+        noisy,
+        noisy_dwi01(
+            ref,
+            float(table[noisy]["sigma"]),
+            seed=int(table[noisy]["noise_seed"]),
+            noise_type=ref_cfg["noise_type"],
+        ),
+    )
+    for row_id in MAIN_IDS[1:3]:
+        yield row_id, load_arm_dwi01(image_rows[row_id], ref, root)
+    row_id = MAIN_IDS[3]
+    yield (
+        row_id,
+        np.load(arrays / row_id / "denoised_mds2s_native_xyzv.npy", mmap_mode="r"),
+    )
+    for row_id in MAIN_IDS[4:]:
+        yield (
+            row_id,
+            array_dwi_native01(arrays / row_id / f"denoised_{row_id}.npy", ref),
+        )
 
 
-def _zoom_box(shape_hw: Tuple[int, int]) -> Tuple[slice, slice]:
-    h, w = shape_hw
-    # Central WM-ish inset (~28% of FOV).
-    rh, rw = max(h // 7, 12), max(w // 7, 12)
-    cy, cx = h // 2, int(w * 0.42)
-    return slice(cy - rh, cy + rh), slice(cx - rw, cx + rw)
+def _slice_maps(ref, dwi01, z):
+    physical, _ = assemble_canonical_dti_stack(
+        dwi01[:, :, z : z + 1],
+        ref.gt_full01[:, :, z : z + 1],
+        ref.norm_params,
+        nb0=ref.nb0,
+    )
+    maps = compute_dti_maps(physical, ref.bvals, ref.bvecs)
+    return {key: maps[key][..., 0] for key in ("fa", "md")}
 
 
-def plot_qualitative(require_hybrids: bool) -> Path:
-    loaded = []
-    for arm, title in QUAL_ARMS:
-        pack = _load_arm(arm)
-        if pack is None:
-            continue
-        loaded.append((arm, title, pack[0], pack[1], pack[2]))
-
-    have = {a for a, *_ in loaded}
-    if require_hybrids and not {"drcnet3d", "restormer3d", "mds2s", "gt"}.issubset(
-        have
+def _panels(root, arrays, table, *, want_famd):
+    image_inventory = load_image_inventory(root / "experiments/dbrain_image_rows.yaml")
+    ref_cfg = load_inventory(root / image_inventory["reference_inventory"])["reference"]
+    ref = load_reference(ref_cfg, root)
+    roi = per_gradient_roi(ref.gt_full01, nb0=ref.nb0, threshold=ref.roi_threshold)
+    gt = ref.gt_full01[..., ref.nb0 :]
+    z, grad = gt.shape[2] // 2, gt.shape[3] // 2
+    dwi = {"gt": gt[:, :, z, grad].copy()}
+    tensor = {"gt": _slice_maps(ref, gt, z)} if want_famd else {}
+    per_grad = {}
+    for row_id, native in _arm_volumes(
+        root,
+        arrays,
+        table,
+        ref,
+        ref_cfg,
+        {row["id"]: row for row in image_inventory["rows"]},
     ):
-        raise SystemExit(
-            f"require-hybrids: need drcnet3d, restormer3d, mds2s, gt; have {sorted(have)}"
-        )
-    if "gt" not in have or "noisy" not in have:
-        raise SystemExit(f"need at least gt+noisy; have {sorted(have)}")
+        errors = check_arm(row_id, native, gt, roi, table)
+        if want_famd:
+            tensor[row_id] = _slice_maps(ref, native, z)
+        peak = float(gt.max())
+        with np.errstate(divide="ignore"):
+            per_grad[row_id] = 10 * np.log10(peak**2 / errors)
+        if not np.isfinite(per_grad[row_id]).all():
+            raise ValueError(f"invalid_per_gradient_psnr {row_id}")
+        dwi[row_id] = np.clip(native[:, :, z, grad], 0, 1)
+        # The full-FOV reference is no longer needed after drawing the noisy arm.
+        if row_id == MAIN_IDS[0]:
+            del ref.gt_fov01
+            gc.collect()
+        del native
+    return dwi, tensor, per_grad
 
-    gt = next(v for a, _, v, *_ in loaded if a == "gt")
-    bvals = next(b for a, _, _, b, _ in loaded if a == "gt")
-    z = _pick_slice(gt)
-    dwi_idx = _pick_dwi_index(bvals)
-    ref_slice = gt[:, :, z, dwi_idx]
-    clim = tuple(np.percentile(ref_slice[np.isfinite(ref_slice)], [1, 99]))
-    err_clim = None
-    ys, xs = _zoom_box(ref_slice.shape)
 
-    n = len(loaded)
-    fig, axes = plt.subplots(3, n, figsize=(1.55 * n, 5.2), dpi=200)
-    if n == 1:
-        axes = np.asarray(axes).reshape(3, 1)
-
-    for j, (arm, title, vol, _, _) in enumerate(loaded):
-        sl = vol[:, :, z, dwi_idx]
-        err = np.abs(sl - ref_slice) if arm != "gt" else np.zeros_like(sl)
-        if arm != "gt" and err_clim is None:
-            # Shared error clim from noisy absolute error.
-            noisy_sl = next(v for a, _, v, *_ in loaded if a == "noisy")[
-                :, :, z, dwi_idx
-            ]
-            e0 = np.abs(noisy_sl - ref_slice)
-            err_clim = (0.0, float(np.percentile(e0[np.isfinite(e0)], 98)))
-        axes[0, j].imshow(np.rot90(sl), cmap="gray", vmin=clim[0], vmax=clim[1])
-        axes[1, j].imshow(np.rot90(sl[ys, xs]), cmap="gray", vmin=clim[0], vmax=clim[1])
-        axes[2, j].imshow(
-            np.rot90(err),
-            cmap="magma",
-            vmin=0.0,
-            vmax=(err_clim[1] if err_clim else 1.0),
-        )
-        axes[0, j].set_title(title, fontsize=7)
-        for i in range(3):
-            axes[i, j].axis("off")
-
-    for i, lab in enumerate(["DWI", "Zoom", "|err|"]):
-        axes[i, 0].text(
-            -0.08,
-            0.5,
-            lab,
-            transform=axes[i, 0].transAxes,
-            va="center",
-            ha="right",
-            fontsize=8,
-            rotation=90,
-        )
-    fig.suptitle(
-        "D-Brain qualitative (shared clim; mid-shell DWI; σ=0.1 Rician)",
-        fontsize=10,
+def _figure_grid(row_names, column_names):
+    fig, axes = plt.subplots(
+        len(row_names),
+        len(column_names),
+        figsize=(1.68 * len(column_names), 1.55 * len(row_names)),
+        squeeze=False,
+        layout="constrained",
     )
-    fig.tight_layout(rect=[0.02, 0.0, 1.0, 0.95])
-    out = OUT / "dbrain_qualitative_main.png"
-    fig.savefig(out, bbox_inches="tight")
+    for j, title in enumerate(column_names):
+        axes[0, j].set_title(title, fontsize=8)
+    for i, label in enumerate(row_names):
+        axes[i, 0].set_ylabel(label, fontsize=8)
+        for ax in axes[i]:
+            ax.set(xticks=[], yticks=[])
+            for spine in ax.spines.values():
+                spine.set_visible(False)
+    return fig, axes
+
+
+def plot_qualitative(out, slices):
+    ref = slices["gt"]
+    h, w = ref.shape
+    cy, cx = h // 2, int(w * 0.42)
+    rh, rw = h // 7, w // 7
+    zoom = (slice(cy - rh, cy + rh), slice(cx - rw, cx + rw))
+    lo, hi = np.percentile(ref, [1, 99])
+    emax = np.percentile(np.abs(slices[MAIN_IDS[0]] - ref), 98)
+    fig, axes = _figure_grid(("DWI", "Zoom", "|Error|"), (*LABELS, "Clean reference"))
+    for j, key in enumerate((*MAIN_IDS, "gt")):
+        image = slices[key]
+        axes[0, j].imshow(np.rot90(image), cmap="gray", vmin=lo, vmax=hi)
+        axes[1, j].imshow(np.rot90(image[zoom]), cmap="gray", vmin=lo, vmax=hi)
+        error = axes[2, j].imshow(
+            np.rot90(np.abs(image - ref)), cmap="magma", vmin=0, vmax=emax
+        )
+    fig.colorbar(error, ax=list(axes[2]), shrink=0.8, label="Normalized intensity")
+    fig.savefig(out / "dbrain_qualitative_main.png", dpi=250)
     plt.close(fig)
-    logging.info("Wrote %s (%d arms)", out, n)
-    return out
 
 
-def plot_famd(require_hybrids: bool) -> Path:
-    packs = []
-    for arm, title in FAMD_ARMS:
-        pack = _load_arm(arm)
-        if pack is None:
-            continue
-        packs.append((arm, title, *pack))
-    have = {a for a, *_ in packs}
-    if require_hybrids and not {"drcnet3d", "restormer3d", "gt"}.issubset(have):
-        raise SystemExit(f"require-hybrids FA/MD missing hybrids; have {sorted(have)}")
-    if "gt" not in have:
-        raise SystemExit("FA/MD panel needs gt")
-
-    gt_vol, bvals, bvecs = next((v, b, c) for a, _, v, b, c in packs if a == "gt")
-    z = _pick_slice(gt_vol)
-    gt_maps = compute_dti_maps(gt_vol, bvals, bvecs)
-    fa_ref = gt_maps["fa"][:, :, z]
-    md_ref = gt_maps["md"][:, :, z]
-    fa_clim = (0.0, 0.8)
-    md_clim = tuple(np.percentile(md_ref[np.isfinite(md_ref)], [1, 99]))
-    fa_err_clim = None
-    md_err_clim = None
-
-    # Rows: FA, |FA err|, MD, |MD err|
-    n = len(packs)
-    fig, axes = plt.subplots(4, n, figsize=(1.55 * n, 6.4), dpi=200)
-    if n == 1:
-        axes = np.asarray(axes).reshape(4, 1)
-
-    for j, (arm, title, vol, bv, bc) in enumerate(packs):
-        maps = compute_dti_maps(vol, bv, bc)
-        fa = maps["fa"][:, :, z]
-        md = maps["md"][:, :, z]
-        fa_err = np.abs(fa - fa_ref) if arm != "gt" else np.zeros_like(fa)
-        md_err = np.abs(md - md_ref) if arm != "gt" else np.zeros_like(md)
-        if arm == "noisy":
-            fa_err_clim = (0.0, float(np.nanpercentile(fa_err, 98)))
-            md_err_clim = (0.0, float(np.nanpercentile(md_err, 98)))
-        axes[0, j].imshow(np.rot90(fa), cmap="gray", vmin=fa_clim[0], vmax=fa_clim[1])
-        axes[1, j].imshow(
-            np.rot90(fa_err),
-            cmap="magma",
-            vmin=0.0,
-            vmax=(fa_err_clim[1] if fa_err_clim else 0.3),
-        )
-        axes[2, j].imshow(np.rot90(md), cmap="gray", vmin=md_clim[0], vmax=md_clim[1])
-        axes[3, j].imshow(
-            np.rot90(md_err),
-            cmap="magma",
-            vmin=0.0,
-            vmax=(md_err_clim[1] if md_err_clim else 1e-3),
-        )
-        axes[0, j].set_title(title, fontsize=7)
-        for i in range(4):
-            axes[i, j].axis("off")
-
-    for i, lab in enumerate(["FA", "|ΔFA|", "MD", "|ΔMD|"]):
-        axes[i, 0].text(
-            -0.08,
-            0.5,
-            lab,
-            transform=axes[i, 0].transAxes,
-            va="center",
-            ha="right",
-            fontsize=8,
-            rotation=90,
-        )
-    fig.suptitle("D-Brain FA/MD preservation (shared scales vs clean GT)", fontsize=10)
-    fig.tight_layout(rect=[0.02, 0.0, 1.0, 0.95])
-    out = OUT / "dbrain_fa_md_preservation.png"
-    fig.savefig(out, bbox_inches="tight")
+def plot_famd(out, maps):
+    fig, axes = _figure_grid(
+        ("FA", "|FA error|", "MD", "|MD error|"), ("Clean reference", *LABELS)
+    )
+    for offset, metric, scale in ((0, "fa", 1), (2, "md", 1e5)):
+        ref = maps["gt"][metric] * scale
+        err_max = np.percentile(np.abs(maps[MAIN_IDS[0]][metric] * scale - ref), 98)
+        lo, hi = (0, 0.8) if metric == "fa" else np.percentile(ref, [1, 99])
+        for j, key in enumerate(("gt", *MAIN_IDS)):
+            data = maps[key][metric] * scale
+            image = axes[offset, j].imshow(
+                np.rot90(data), cmap="gray", vmin=lo, vmax=hi
+            )
+            error = axes[offset + 1, j].imshow(
+                np.rot90(np.abs(data - ref)), cmap="magma", vmin=0, vmax=err_max
+            )
+        unit = "" if metric == "fa" else r"$10^{-5}$ mm$^2$/s"
+        fig.colorbar(image, ax=list(axes[offset]), shrink=0.8, label=unit)
+        fig.colorbar(error, ax=list(axes[offset + 1]), shrink=0.8, label=unit)
+    fig.savefig(out / "dbrain_fa_md_preservation.png", dpi=250)
     plt.close(fig)
-    logging.info("Wrote %s (%d arms)", out, n)
-    return out
 
 
-def plot_per_gradient(require_hybrids: bool) -> Path:
-    """Per-direction ROI PSNR violin/box across denoisers vs clean GT."""
-    gt_pack = _load_arm("gt")
-    if gt_pack is None:
-        raise SystemExit("per-gradient needs gt")
-    gt, bvals, _ = gt_pack
-    denoisers: List[Tuple[str, str, np.ndarray]] = []
-    for arm, title in [
-        ("noisy", "Noisy"),
-        ("mppca", "MP-PCA"),
-        ("p2s", "P2S"),
-        ("mds2s", "MDS2S"),
-        ("drcnet3d", "DRCNet"),
-        ("restormer3d", "Restormer"),
-    ]:
-        pack = _load_arm(arm)
-        if pack is None:
-            continue
-        denoisers.append((arm, title, pack[0]))
-    have = {a for a, _, _ in denoisers}
-    if require_hybrids and not {"drcnet3d", "restormer3d"}.issubset(have):
-        raise SystemExit("per-gradient require-hybrids missing")
-
-    # ROI from clean 4D intensity (any volume above threshold).
-    roi = compute_roi_mask(gt, threshold=0.02)
-    if roi is None or not np.any(roi):
-        raise SystemExit("empty ROI mask for per-gradient PSNR")
-    dw_idx = np.where(np.asarray(bvals) > 100)[0]
-
-    series = []
-    labels = []
-    for arm, title, vol in denoisers:
-        psnrs = []
-        for v in dw_idx:
-            pred = vol[..., v][roi]
-            ref = gt[..., v][roi]
-            mse = float(np.mean((pred - ref) ** 2))
-            if mse <= 0:
-                psnrs.append(60.0)
-            else:
-                peak = float(np.max(ref)) if np.max(ref) > 0 else 1.0
-                psnrs.append(20.0 * np.log10(peak / np.sqrt(mse)))
-        series.append(psnrs)
-        labels.append(title)
-
-    fig, ax = plt.subplots(figsize=(7.2, 3.6), dpi=200)
+def plot_per_gradient(out, per_grad):
+    fig, ax = plt.subplots(figsize=(7.6, 3.6), layout="constrained")
+    series = [per_grad[key] for key in MAIN_IDS]
     parts = ax.violinplot(series, showmeans=True, showextrema=False)
-    for pc in parts["bodies"]:
-        pc.set_alpha(0.55)
-    ax.boxplot(series, widths=0.18, showfliers=False)
-    ax.set_xticks(range(1, len(labels) + 1), labels, rotation=20, ha="right")
-    ax.set_ylabel("PSNR-ROI (dB)")
-    ax.set_title("D-Brain per-gradient PSNR-ROI (σ=0.1)")
-    ax.grid(True, axis="y", alpha=0.3)
-    fig.tight_layout()
-    out = OUT / "dbrain_per_gradient_psnr.png"
-    fig.savefig(out, bbox_inches="tight")
+    for body in parts["bodies"]:
+        body.set_alpha(0.55)
+    ax.boxplot(series, widths=0.16, showfliers=False)
+    ax.set_xticks(range(1, len(LABELS) + 1), LABELS, rotation=20, ha="right")
+    ax.set_ylabel("Per-gradient PSNR-ROI (dB)")
+    ax.grid(True, axis="y", alpha=0.25)
+    fig.savefig(out / "dbrain_per_gradient_psnr.png", dpi=250)
     plt.close(fig)
-    logging.info("Wrote %s", out)
-    return out
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
+def main():
+    logging.basicConfig(level=logging.INFO)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument(
-        "--require-hybrids",
-        action="store_true",
-        help="Fail if Hybrid RGS / MDS2S volumes are missing",
+        "--arrays",
+        type=Path,
+        default=ARRAYS,
+        help="Artifact directory relative to --root.",
     )
+    parser.add_argument("--csv", type=Path, default=TABLE.relative_to(ROOT))
+    parser.add_argument("--out", type=Path, default=OUT.relative_to(ROOT))
     parser.add_argument(
-        "--skip-famd",
-        action="store_true",
-        help="Skip FA/MD panel (DTI fit is slower)",
+        "--require-hybrids", action="store_true", help=argparse.SUPPRESS
     )
-    parser.add_argument(
-        "--skip-per-gradient",
-        action="store_true",
-    )
+    parser.add_argument("--skip-famd", action="store_true")
+    parser.add_argument("--skip-per-gradient", action="store_true")
     args = parser.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
-    plot_qualitative(args.require_hybrids)
-    if not args.skip_famd:
-        plot_famd(args.require_hybrids)
-    if not args.skip_per_gradient:
-        plot_per_gradient(args.require_hybrids)
+    root = args.root
+    dwi, famd, series = _panels(
+        root,
+        root / args.arrays,
+        load_table(root / args.csv),
+        want_famd=not args.skip_famd,
+    )
+    out = root / args.out
+    out.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out) as folder:
+        staging = Path(folder)
+        plot_qualitative(staging, dwi)
+        if not args.skip_famd:
+            plot_famd(staging, famd)
+        if not args.skip_per_gradient:
+            plot_per_gradient(staging, series)
+        for file in staging.iterdir():
+            file.replace(out / file.name)
+            LOGGER.info("Wrote %s", out / file.name)
 
 
 if __name__ == "__main__":

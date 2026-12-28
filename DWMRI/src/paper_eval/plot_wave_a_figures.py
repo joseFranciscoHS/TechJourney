@@ -1,242 +1,185 @@
 #!/usr/bin/env python3
-"""Wave A matplotlib figures: sigma, K-sweep, Pareto, RGS-vs-sequential."""
+"""D-Brain v2 numeric figures and optional sampling schematic."""
 
-from __future__ import annotations
-
+import argparse
+import math
+from decimal import Decimal
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-OUT = Path(__file__).resolve().parents[2] / "paper" / "figures"
-OUT.mkdir(parents=True, exist_ok=True)
+from paper_eval.paper_tables import (
+    BACKBONES,
+    DIMENSIONS,
+    KS,
+    MAIN_IDS,
+    ROOT,
+    SIGMA_METHODS,
+    SIGMAS,
+    TABLE,
+    load_table,
+    rgs_id,
+)
 
-# Authoritative paper table values (D-Brain).
-SIGMA = np.array([0.05, 0.10, 0.15, 0.20])
-SIGMA_PSNR = {
-    "MP-PCA": [33.33, 28.44, 25.54, 23.55],
-    "Patch2Self": [23.74, 21.31, 21.48, 19.10],
-    "MD-S2S": [16.77, 15.28, 15.10, 14.57],
-    "DRCNet-Hybrid-RGS": [29.76, 26.93, 25.11, 23.52],
-    "Restormer-Hybrid-RGS": [27.19, 23.43, 24.63, 23.02],
-}
-# FA-MAE where reported in tab:sigma_sweep (baselines omitted in table).
-SIGMA_FA = {
-    "MP-PCA": [0.1009, 0.0898, 0.0978, 0.0863],
-    "DRCNet-Hybrid-RGS": [0.2579, 0.2575, 0.2202, 0.2211],
-    "Restormer-Hybrid-RGS": [0.2170, 0.2238, 0.2452, 0.2597],
-}
-# From staged dti_metrics for P2S/MDS2S (optional companion panel).
-SIGMA_FA_BASELINES = {
-    "Patch2Self": [0.2363, 0.2393, 0.2411, 0.2424],
-    "MD-S2S": [0.2309, 0.2298, 0.2391, 0.2443],
-}
-
-# K-sweep PSNR-ROI / FA-MAE from manuscript K-sweep (σ=0.1).
-K = np.array([5, 10, 16, 24, 30])
-K_PSNR = {
-    "DRCNet-Hybrid-RGS": [26.46, 26.46, 26.93, 26.92, 26.36],
-    "Restormer-Hybrid-RGS": [25.88, 26.60, 23.43, 25.83, 25.50],
-}
-K_FA = {
-    "DRCNet-Hybrid-RGS": [0.2319, 0.2378, 0.2575, 0.2559, 0.2464],
-    "Restormer-Hybrid-RGS": [0.2489, 0.2195, 0.2238, 0.2198, 0.2199],
-}
-
-# Accuracy–cost Pareto (D-Brain K=16 σ=0.1 primary + 2D/large from tab:3d_vs_2d).
-PARETO = [
-    # label, psnr_roi, sec_per_vol, n_params_m, family
-    ("MP-PCA", 28.44, 1.0, None, "classical"),
-    ("Patch2Self", 21.31, 45.0, None, "classical"),
-    ("MD-S2S", 15.28, 120.0, 0.5, "classical"),
-    ("DRCNet-Hybrid-RGS", 26.93, 34.1, 0.116, "hybrid3d"),
-    ("Restormer-Hybrid-RGS", 23.43, 126.8, 0.178, "hybrid3d"),
-    ("Plain-CNN-2D", 27.11, 4.7, 0.014, "hybrid2d"),
-    ("Res-CNN-2D", 26.44, 3.9, 0.015, "hybrid2d"),
-    ("Restormer-2D", 25.25, 26.7, 0.149, "hybrid2d"),
-    ("Restormer3D-large", 25.94, 362.4, 2.10, "hybrid3d"),
-]
-
-COLORS = {
-    "MP-PCA": "#1f77b4",
-    "Patch2Self": "#ff7f0e",
-    "MD-S2S": "#2ca02c",
-    "DRCNet-Hybrid-RGS": "#d62728",
-    "Restormer-Hybrid-RGS": "#9467bd",
-}
-MARKERS = {
-    "MP-PCA": "o",
-    "Patch2Self": "s",
-    "MD-S2S": "^",
-    "DRCNet-Hybrid-RGS": "D",
-    "Restormer-Hybrid-RGS": "v",
-}
+OUT = ROOT / "paper" / "figures"
+METHODS = (
+    "Noisy input",
+    "MP-PCA",
+    "Patch2Self",
+    "MD-S2S",
+    "DRCNet-Hybrid-RGS",
+    "Restormer-Hybrid-RGS",
+)
+STYLES = dict(
+    zip(
+        METHODS,
+        (
+            ("#555555", "x"),
+            ("#1f77b4", "o"),
+            ("#bc5100", "s"),
+            ("#248428", "^"),
+            ("#d62728", "D"),
+            ("#9467bd", "v"),
+        ),
+    )
+)
 
 
-def plot_sigma() -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.6), dpi=200)
-    ax = axes[0]
-    for name, ys in SIGMA_PSNR.items():
+def _save(fig, path):
+    fig.tight_layout()
+    fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+def _quality_plot(series, x, xlabel, out, stem, *, operating_point=None, legacy=False):
+    panels = (("psnr_roi", "PSNR-ROI (dB)"), ("fa_mae", "FA-MAE"))
+    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.6))
+    for ax, (metric, ylabel) in zip(axes, panels):
+        _plot_series(ax, series, x, xlabel, metric, ylabel, operating_point)
+    _save(fig, out / f"{stem}_two_panel.png")
+    if legacy:
+        fig, ax = plt.subplots(figsize=(6.2, 3.8))
+        _plot_series(ax, series, x, xlabel, *panels[0], operating_point)
+        _save(fig, out / f"{stem}_psnr_roi.png")
+
+
+def _plot_series(ax, series, x, xlabel, metric, ylabel, operating_point):
+    for label, rows in series.items():
+        color, marker = STYLES[label]
         ax.plot(
-            SIGMA,
-            ys,
-            marker=MARKERS[name],
-            color=COLORS[name],
-            label=name,
+            x,
+            [float(row[metric]) for row in rows],
+            color=color,
+            marker=marker,
+            label=label,
             linewidth=1.6,
         )
-    ax.set_xlabel(r"Rician noise level $\sigma$")
-    ax.set_ylabel("PSNR-ROI (dB)")
-    ax.set_xticks(SIGMA)
-    ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=7, loc="best")
-    ax.set_title("Image-domain robustness")
-
-    ax = axes[1]
-    for name, ys in {**SIGMA_FA, **SIGMA_FA_BASELINES}.items():
-        ax.plot(
-            SIGMA,
-            ys,
-            marker=MARKERS.get(name, "o"),
-            color=COLORS.get(name, "#333333"),
-            label=name,
-            linewidth=1.6,
-        )
-    ax.set_xlabel(r"Rician noise level $\sigma$")
-    ax.set_ylabel("FA-MAE")
-    ax.set_xticks(SIGMA)
-    ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=7, loc="best")
-    ax.set_title("Tensor-domain robustness")
-    fig.tight_layout()
-    # Keep legacy single-panel filename as PSNR-only for existing \includegraphics,
-    # plus a two-panel asset used if tex is updated.
-    fig.savefig(
-        OUT / "sigma_robustness_two_panel.png",
-        dpi=300,
-        bbox_inches="tight",
-        facecolor="white",
-    )
-
-    # Legacy single-panel PSNR (all five methods, four points).
-    fig2, ax2 = plt.subplots(figsize=(6.2, 3.8), dpi=200)
-    for name, ys in SIGMA_PSNR.items():
-        ax2.plot(
-            SIGMA,
-            ys,
-            marker=MARKERS[name],
-            color=COLORS[name],
-            label=name,
-            linewidth=1.8,
-        )
-    ax2.set_xlabel(r"Rician noise level $\sigma$")
-    ax2.set_ylabel("PSNR-ROI (dB)")
-    ax2.set_xticks(SIGMA)
-    ax2.grid(True, alpha=0.3)
-    ax2.legend(fontsize=8)
-    fig2.tight_layout()
-    fig2.savefig(
-        OUT / "sigma_robustness_psnr_roi.png",
-        dpi=300,
-        bbox_inches="tight",
-        facecolor="white",
-    )
-    plt.close(fig)
-    plt.close(fig2)
+    if operating_point is not None:
+        ax.axvline(operating_point, color="0.5", linestyle=":", zorder=0)
+    ax.set(xlabel=xlabel, ylabel=ylabel, xticks=x)
+    ax.grid(True, alpha=0.25)
+    ax.legend(fontsize=7)
 
 
-def plot_k_sweep() -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.6), dpi=200)
-    for name in K_PSNR:
-        axes[0].plot(
-            K, K_PSNR[name], marker="o", color=COLORS[name], label=name, linewidth=1.8
-        )
-        axes[1].plot(
-            K, K_FA[name], marker="o", color=COLORS[name], label=name, linewidth=1.8
-        )
-    axes[0].set_xlabel(r"Input subset size $K$")
-    axes[0].set_ylabel("PSNR-ROI (dB)")
-    axes[0].set_xticks(K)
-    axes[0].grid(True, alpha=0.3)
-    axes[0].legend(fontsize=8)
-    axes[0].set_title("Image-domain vs $K$")
-    axes[1].set_xlabel(r"Input subset size $K$")
-    axes[1].set_ylabel("FA-MAE")
-    axes[1].set_xticks(K)
-    axes[1].grid(True, alpha=0.3)
-    axes[1].legend(fontsize=8)
-    axes[1].set_title("Tensor-domain vs $K$")
-    fig.tight_layout()
-    fig.savefig(
-        OUT / "k_sweep_two_panel.png", dpi=300, bbox_inches="tight", facecolor="white"
-    )
-    # Also refresh single-panel PSNR legacy asset.
-    fig2, ax2 = plt.subplots(figsize=(5.8, 3.6), dpi=200)
-    for name in K_PSNR:
-        ax2.plot(
-            K, K_PSNR[name], marker="o", color=COLORS[name], label=name, linewidth=1.8
-        )
-    ax2.set_xlabel(r"Input subset size $K$")
-    ax2.set_ylabel("PSNR-ROI (dB)")
-    ax2.set_xticks(K)
-    ax2.grid(True, alpha=0.3)
-    ax2.legend(fontsize=8)
-    fig2.tight_layout()
-    fig2.savefig(
-        OUT / "k_sweep_psnr_roi.png", dpi=300, bbox_inches="tight", facecolor="white"
-    )
-    plt.close(fig)
-    plt.close(fig2)
-
-
-def plot_pareto() -> None:
-    fig, ax = plt.subplots(figsize=(7.2, 4.4), dpi=200)
-    fam_style = {
-        "classical": dict(marker="s", color="#4c78a8"),
-        "hybrid3d": dict(marker="o", color="#e45756"),
-        "hybrid2d": dict(marker="D", color="#54a24b"),
+def plot_sigma(table, out=OUT, *, legacy=False):
+    tags = [f"s{int(Decimal(sigma) * 100):03}" for sigma in SIGMAS]
+    series = {
+        label: [table[f"{prefix}_{tag}"] for tag in tags]
+        for label, prefix in zip(METHODS, SIGMA_METHODS)
     }
-    for label, psnr, sec, nparams, fam in PARETO:
-        st = fam_style[fam]
+    _quality_plot(
+        series,
+        tuple(map(float, SIGMAS)),
+        r"Rician noise level $\sigma$",
+        out,
+        "sigma_robustness",
+        legacy=legacy,
+    )
+
+
+def plot_k_sweep(table, out=OUT, *, legacy=False):
+    series = {
+        f"{name}-Hybrid-RGS": [table[rgs_id(name, k)] for k in KS] for name in BACKBONES
+    }
+    _quality_plot(
+        series,
+        KS,
+        r"Input subset size $K$",
+        out,
+        "k_sweep",
+        operating_point=16,
+        legacy=legacy,
+    )
+
+
+def pareto_data(table):
+    """Return measured Hybrid RGS points and untimed quality references."""
+    points = []
+    for key, label, family in DIMENSIONS:
+        row = table[key]
+        raw_time = row["sec_per_volume"]
+        if not raw_time:
+            continue
+        seconds = float(raw_time)
+        if not math.isfinite(seconds) or seconds <= 0:
+            raise ValueError(f"{key}: invalid measured inference time {seconds}")
+        points.append((label, family, seconds, float(row["psnr_roi"])))
+    references = {
+        label: float(table[key]["psnr_roi"])
+        for key, label in zip(MAIN_IDS[1:4], METHODS[1:4])
+    }
+    return points, references
+
+
+def plot_pareto(table, out=OUT):
+    fig, ax = plt.subplots(figsize=(7.4, 4.5))
+    points, references = pareto_data(table)
+    for label, psnr in references.items():
+        ax.axhline(
+            psnr,
+            linestyle="--",
+            linewidth=1,
+            color=STYLES[label][0],
+            label=f"{label} (time unavailable)",
+            alpha=0.8,
+        )
+    styles = {"Volumetric": ("#b62f41", "o"), "Slice-wise": ("#167473", "D")}
+    seen = set()
+    for label, family, sec, psnr in points:
+        color, marker = styles[family]
         ax.scatter(
             sec,
             psnr,
-            s=70 if nparams is None else 40 + 40 * float(nparams),
-            **st,
+            color=color,
+            marker=marker,
+            s=48,
             zorder=3,
+            label=family if family not in seen else None,
         )
+        seen.add(family)
+        right = label not in {"Restormer-2D", "Restormer3D (large)"}
+        dy = -10 if label in {"DRCNet3D", "Restormer3D (large)"} else 6
         ax.annotate(
-            label, (sec, psnr), textcoords="offset points", xytext=(6, 4), fontsize=7
+            label,
+            (sec, psnr),
+            textcoords="offset points",
+            xytext=(5 if right else -5, dy),
+            ha="left" if right else "right",
+            fontsize=8,
         )
-    ax.set_xscale("log")
-    ax.set_xlabel("Inference time per volume (s, log scale)")
-    ax.set_ylabel("PSNR-ROI (dB)")
-    ax.grid(True, which="both", alpha=0.3)
-    # Legend proxies
-    for fam, st in fam_style.items():
-        ax.scatter(
-            [],
-            [],
-            label={
-                "classical": "Classical / SS baselines",
-                "hybrid3d": "Hybrid RGS 3D",
-                "hybrid2d": "Hybrid RGS 2D",
-            }[fam],
-            **st,
-        )
-    ax.legend(fontsize=8, loc="lower left")
-    ax.set_title("Accuracy–cost Pareto (D-Brain, $K=16$, $\\sigma=0.1$)")
-    fig.tight_layout()
-    fig.savefig(
-        OUT / "accuracy_cost_pareto.png",
-        dpi=300,
-        bbox_inches="tight",
-        facecolor="white",
+    ax.set(
+        xscale="log",
+        xlabel="Measured inference time per target volume (s)",
+        ylabel="PSNR-ROI (dB)",
+        title=r"D-Brain accuracy vs. cost ($K=16$, $\sigma=0.10$)",
     )
-    plt.close(fig)
+    ax.grid(True, which="both", alpha=0.25)
+    ax.legend(fontsize=7, loc="lower right")
+    _save(fig, out / "accuracy_cost_pareto.png")
 
 
-def plot_rgs_vs_sequential() -> None:
+def plot_rgs_vs_sequential(out=OUT) -> None:
     """Schematic: sequential windows leave gaps; RGS covers all targets over training."""
     fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.2), dpi=200)
     g = 16  # illustrative shell size
@@ -314,7 +257,7 @@ def plot_rgs_vs_sequential() -> None:
     fig.suptitle(r"Sampling coverage for fixed $K\ll G$ (schematic)", fontsize=11)
     fig.tight_layout()
     fig.savefig(
-        OUT / "rgs_vs_sequential_schematic.png",
+        out / "rgs_vs_sequential_schematic.png",
         dpi=300,
         bbox_inches="tight",
         facecolor="white",
@@ -322,21 +265,23 @@ def plot_rgs_vs_sequential() -> None:
     plt.close(fig)
 
 
-def main() -> None:
-    plot_sigma()
-    plot_k_sweep()
-    plot_pareto()
-    plot_rgs_vs_sequential()
-    for name in (
-        "sigma_robustness_psnr_roi.png",
-        "sigma_robustness_two_panel.png",
-        "k_sweep_psnr_roi.png",
-        "k_sweep_two_panel.png",
-        "accuracy_cost_pareto.png",
-        "rgs_vs_sequential_schematic.png",
-    ):
-        p = OUT / name
-        print(p.name, p.stat().st_size)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--csv", type=Path, default=TABLE)
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument(
+        "--legacy",
+        action="store_true",
+        help="Also write legacy single-panel figures and the schematic.",
+    )
+    args = parser.parse_args()
+    table = load_table(args.csv)
+    args.out.mkdir(parents=True, exist_ok=True)
+    plot_sigma(table, args.out, legacy=args.legacy)
+    plot_k_sweep(table, args.out, legacy=args.legacy)
+    plot_pareto(table, args.out)
+    if args.legacy:
+        plot_rgs_vs_sequential(args.out)
 
 
 if __name__ == "__main__":
