@@ -1,0 +1,28 @@
+{
+  "stage": "mdshare",
+  "utc": "2026-12-29T02:58:30Z",
+  "git_head": "00b6da7dce2b3864deedd4d5fe491f7d3f1e2e10",
+  "checks": [
+    {
+      "row": "mds2s_s010",
+      "name": "md_share",
+      "level": "PASS",
+      "detail": "628 voxels, share=0.0364"
+    },
+    {
+      "row": "restormer_supervised_s010",
+      "name": "md_share",
+      "level": "PASS",
+      "detail": "28250 voxels, share=0.8371"
+    }
+  ],
+  "counts": {
+    "PASS": 2,
+    "WARN": 0,
+    "FAIL": 0
+  },
+  "gpu_hours": 0.0,
+  "failed_attempt_hours": 0.0,
+  "flagged_rows": [],
+  "report": "/Users/francisco/Documents/TechJourney/TechJourney/DWMRI/experiments/tier0b_results/md_nonpositive.json"
+}

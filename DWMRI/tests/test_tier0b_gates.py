@@ -14,14 +14,18 @@ from paper_eval.tier0b_batch import EXPECTED_PASSES, NOISE_SEED
 from paper_eval.tier0b_gates import (
     ROI_VOXELS,
     check_array,
+    check_directions,
     check_driver_jobs,
     check_hybrid_entry,
     check_mds2s,
+    check_seed_settings,
     check_supervised_gap,
     check_tgz,
     expected_passes,
     load_registry,
     main,
+    nonpositive_share,
+    seed_from_job_id,
 )
 from utils.data import invert_normalization
 
@@ -328,10 +332,75 @@ def test_check_array_shape_nan_b0(tmp_path):
         for item in check_array(b0_path, ref, row="b0")
     )
     good = tmp_path / "good.npy"
-    good_vol = np.zeros(ref.gt_full01.shape)
+    good_vol = np.ones(ref.gt_full01.shape)
     good_vol[..., : ref.nb0] = ref.gt_phys_b0
+    for grad in range(ref.gt_full01.shape[-1] - ref.nb0):
+        good_vol[..., ref.nb0 + grad] = 0.90 + 0.01 * grad
     np.save(good, good_vol)
     assert all(item.level != "FAIL" for item in check_array(good, ref, row="good"))
+
+
+def test_good_arm_passes():
+    rng = np.random.default_rng(0)
+    gt = rng.uniform(0.2, 0.8, (12, 12, 8, 10))
+    roi = np.ones(gt.shape[:3], bool)
+    arm = gt + 0.05 * rng.standard_normal(gt.shape)
+    assert [c.level for c in check_directions(arm, gt, roi, row="x")] == ["PASS"]
+
+
+def test_copied_direction_fails():
+    rng = np.random.default_rng(0)
+    gt = rng.uniform(0.2, 0.8, (12, 12, 8, 10))
+    roi = np.ones(gt.shape[:3], bool)
+    arm = gt + 0.05 * rng.standard_normal(gt.shape)
+    assert [c.level for c in check_directions(arm, gt, roi, row="x")] == ["PASS"]
+    arm[..., 9] = arm[..., 8]
+    names = {c.name for c in check_directions(arm, gt, roi, row="x")}
+    assert names == {"duplicate_volume", "direction_outlier"}
+
+
+def test_nonpositive_share():
+    dwi01 = np.ones((2, 2, 1, 3))
+    dwi01[1, 1, 0, 1] = 0.0
+    roi = np.ones((2, 2, 1), bool)
+    md_error = np.array([[[1.0], [1.0]], [[1.0], [3.0]]])
+    assert nonpositive_share(dwi01, md_error, roi) == (1, 0.5)
+
+
+def test_seed_job_id_keeps_the_training_seed():
+    assert seed_from_job_id("drcnet_seq_k16_seed91031") == 91031
+    entry = _entry(
+        job_id="drcnet_seq_k16_seed91031",
+        train_config={"noise_seed": NOISE_SEED, "mask_p": 0.3, "seed": 91021},
+        inference_config={
+            "n_context_samples": 16,
+            "n_preds": 12,
+            "seed": NOISE_SEED,
+            "mask_p": 0.3,
+        },
+        variant_segment="_var_seed91031",
+    )
+    names = {item.name for item in check_seed_settings(entry, entry["job_id"])}
+    assert names == {"train_seed"}
+    entry["train_config"]["seed"] = 91031
+    assert check_seed_settings(entry, entry["job_id"]) == []
+
+
+def test_audit_report_covers_every_row():
+    report = json.loads(
+        (ROOT / "experiments" / "tier0b_results" / "direction_audit.json").read_text()
+    )
+    table_ids = [
+        line.split(",", 1)[0]
+        for line in (ROOT / "experiments" / "tier0b_results" / "dbrain_v2_table.csv")
+        .read_text()
+        .splitlines()[1:]
+        if line
+    ]
+    assert [row["id"] for row in report["rows"]] == table_ids
+    assert report["n_rows"] == 45
+    assert report["n_fail"] == 0
+    assert all(row["level"] != "FAIL" for row in report["rows"])
 
 
 def _tar(path: Path, name: str, payload: bytes) -> None:

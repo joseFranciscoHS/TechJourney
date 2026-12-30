@@ -1,0 +1,7 @@
+backbone,seed,rgs_psnr_roi,seq_psnr_roi,gain,gpu_name,source
+DRCNet,91021,26.160383993955193,25.734457714895296,0.42592627905989744,NVIDIA L4,experiments/tier0b_results/dbrain_v2_table.csv
+DRCNet,91031,25.149159705612917,24.63858094206489,0.5105787635480254,NVIDIA L4,experiments/tier0b_results/seed_registry.jsonl
+DRCNet,91041,24.691794603663844,24.807674549029123,-0.11587994536527901,NVIDIA L4,experiments/tier0b_results/seed_registry.jsonl
+Restormer,91021,25.668849481805253,25.175479312223608,0.49337016958164526,NVIDIA L4,experiments/tier0b_results/dbrain_v2_table.csv
+Restormer,91031,25.544148319208094,25.66735104236976,-0.1232027231616648,NVIDIA L4,experiments/tier0b_results/seed_registry.jsonl
+Restormer,91041,22.045267025449373,24.870024096788967,-2.8247570713395938,NVIDIA L4,experiments/tier0b_results/seed_registry.jsonl

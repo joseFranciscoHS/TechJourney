@@ -175,28 +175,29 @@ def plot_pareto(table, out=OUT):
         title=r"D-Brain accuracy vs. cost ($K=16$, $\sigma=0.10$)",
     )
     ax.grid(True, which="both", alpha=0.25)
-    ax.legend(fontsize=7, loc="lower right")
+    ax.legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0)
     _save(fig, out / "accuracy_cost_pareto.png")
 
 
 def plot_rgs_vs_sequential(out=OUT) -> None:
     """Schematic: sequential windows leave gaps; RGS covers all targets over training."""
-    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.2), dpi=200)
+    fig, axes = plt.subplots(1, 2, figsize=(7.4, 4.2), dpi=200)
     g = 16  # illustrative shell size
     k = 5
     rng = np.random.default_rng(0)
 
     # Sequential: sliding windows of K consecutive indices
     ax = axes[0]
-    ax.set_title("Sequential $K$-windows")
+    ax.set_title("Sequential $K$-windows", fontsize=11)
     ax.set_xlim(-0.5, g - 0.5)
-    ax.set_ylim(-0.5, 4.5)
+    ax.set_ylim(-0.8, 5.4)
     ax.set_yticks([])
-    ax.set_xlabel("Gradient index")
-    coverage = np.zeros(g)
+    ax.set_xlabel("Gradient index", fontsize=10)
+    from utils.sequential_windows import sequential_edge_targets
+
+    never_target = set(int(v) for v in sequential_edge_targets(g, k, k - 1))
     for row, start in enumerate(range(0, g - k + 1, 2)):
         xs = list(range(start, start + k))
-        coverage[xs] += 1
         target = start + k - 1
         for x in xs:
             ax.add_patch(
@@ -209,26 +210,24 @@ def plot_rgs_vs_sequential(out=OUT) -> None:
                 (target - 0.4, row), 0.8, 0.7, facecolor="#e31a1c", edgecolor="#333"
             )
         )
-    # under-covered ends
-    for i, c in enumerate(coverage):
-        if c == 0:
-            ax.plot(i, -0.25, "x", color="black", markersize=8)
-    ax.text(
-        0.02,
-        0.95,
-        "Red = target slot\n× = never a target",
-        transform=ax.transAxes,
-        va="top",
-        fontsize=7,
+    for i in never_target:
+        ax.plot(i, -0.25, "x", color="black", markersize=8)
+    fig.text(
+        0.01,
+        0.01,
+        "Red = target slot;  × = never a target;  each sequential row has $K=5$ channels",
+        ha="left",
+        va="bottom",
+        fontsize=9,
     )
 
     # RGS: random subsets; each index is target equally often over many draws
     ax = axes[1]
-    ax.set_title("Random gradient subsets (RGS)")
+    ax.set_title("Random gradient subsets (RGS)", fontsize=11)
     ax.set_xlim(-0.5, g - 0.5)
     ax.set_ylim(-0.5, 4.5)
     ax.set_yticks([])
-    ax.set_xlabel("Gradient index")
+    ax.set_xlabel("Gradient index", fontsize=10)
     counts = np.zeros(g)
     for row in range(5):
         idxs = rng.choice(g, size=k, replace=False)
@@ -246,16 +245,18 @@ def plot_rgs_vs_sequential(out=OUT) -> None:
             )
         )
     ax.text(
-        0.02,
-        0.95,
-        "Every direction can be\nthe target over training",
+        0.50,
+        -0.28,
+        "Every direction can be the target over training",
         transform=ax.transAxes,
+        ha="center",
         va="top",
-        fontsize=7,
+        fontsize=9,
     )
 
-    fig.suptitle(r"Sampling coverage for fixed $K\ll G$ (schematic)", fontsize=11)
+    fig.suptitle(r"Sampling coverage for fixed $K\ll G$ (schematic)", fontsize=12)
     fig.tight_layout()
+    fig.subplots_adjust(bottom=0.16)
     fig.savefig(
         out / "rgs_vs_sequential_schematic.png",
         dpi=300,

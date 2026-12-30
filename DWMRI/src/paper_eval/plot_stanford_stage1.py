@@ -13,6 +13,8 @@ import nibabel as nib
 import numpy as np
 
 from paper_eval.dti_metrics import compute_dti_maps
+from paper_eval.plot_dbrain_qualitative import map_limits
+from paper_eval.wm_mask import load_shared_brain_mask
 
 ROOT = Path(__file__).resolve().parents[2]
 ARRAYS = ROOT / "tmp" / "paper_final_k16_stanford_fixels" / "arrays"
@@ -24,10 +26,10 @@ ARMS = [
     ("noisy", "Noisy", "denoised_noisy.npy"),
     ("mppca", "MP-PCA", "denoised_mppca.npy"),
     ("p2s", "Patch2Self", "denoised_p2s.npy"),
-    ("drcnet3d", "DRCNet-Hybrid-RGS", "denoised_drcnet3d.npy"),
-    ("restormer3d", "Restormer-Hybrid-RGS", "denoised_restormer3d.npy"),
+    ("drcnet3d", "DRCNet", "denoised_drcnet3d.npy"),
+    ("restormer3d", "Restormer", "denoised_restormer3d.npy"),
     ("restormer2d", "Restormer-2D", "denoised_restormer2d.npy"),
-    ("res_cnn_2d", "Res-CNN-2D", "denoised_res_cnn_2d.nii.gz"),
+    ("res_cnn_2d", "Res-CNN-2D", "denoised_res_cnn_2d.npy"),
 ]
 
 
@@ -83,15 +85,19 @@ def main() -> None:
         fa = maps["fa"][:, :, z]
         md = maps["md"][:, :, z]
         if dwi_clim is None:
-            lo, hi = np.percentile(dwi[np.isfinite(dwi)], [1, 99])
-            dwi_clim = (float(lo), float(hi))
-        if md_clim is None:
-            lo, hi = np.percentile(md[np.isfinite(md)], [1, 99])
-            md_clim = (float(lo), float(hi))
+            mask = load_shared_brain_mask(str(ARRAYS.parent)).astype(bool)[:, :, z]
+            dwi_clim = tuple(float(v) for v in map_limits(dwi, mask))
+            md_clim = tuple(float(v) for v in map_limits(md, mask))
+        dwi = np.array(dwi, copy=True)
+        fa = np.array(fa, copy=True)
+        md = np.array(md, copy=True)
+        dwi[~mask] = np.nan
+        fa[~mask] = np.nan
+        md[~mask] = np.nan
         panels.append((title, dwi, fa, md))
 
     n = len(panels)
-    fig, axes = plt.subplots(3, n, figsize=(1.7 * n, 5.4), dpi=200)
+    fig, axes = plt.subplots(3, n, figsize=(7.6, 5.6), dpi=200)
     row_titles = ["DWI", "FA", "MD"]
     for j, (title, dwi, fa, md) in enumerate(panels):
         axes[0, j].imshow(
@@ -99,7 +105,7 @@ def main() -> None:
         )
         axes[1, j].imshow(np.rot90(fa), cmap="gray", vmin=fa_clim[0], vmax=fa_clim[1])
         axes[2, j].imshow(np.rot90(md), cmap="gray", vmin=md_clim[0], vmax=md_clim[1])
-        axes[0, j].set_title(title, fontsize=8)
+        axes[0, j].set_title(title, fontsize=9)
         for i in range(3):
             axes[i, j].axis("off")
     for i, rt in enumerate(row_titles):

@@ -17,10 +17,11 @@ from typing import Dict, Optional
 import numpy as np
 
 from paper_eval.plot_fixels import (
-    TRIPLANAR_ARMS,
+    CONSOLIDATED_FIXEL_FIG,
+    DEFAULT_ARMS,
     _load_locator_vol,
     load_rois,
-    plot_region_triplanar,
+    plot_consolidated_fixels,
 )
 
 FIG_SUFFIX = "_unmasked"
@@ -82,7 +83,7 @@ def main(argv: Optional[list[str]] = None) -> None:
         default=None,
         help="Path to stanford_fixel_rois.yaml (default: beside plot_fixels.py)",
     )
-    parser.add_argument("--arms", default=TRIPLANAR_ARMS)
+    parser.add_argument("--arms", default=DEFAULT_ARMS)
     parser.add_argument(
         "--locator-vol",
         default=None,
@@ -127,23 +128,20 @@ def main(argv: Optional[list[str]] = None) -> None:
 
     os.makedirs(fig_dir, exist_ok=True)
     os.makedirs(paper_dir, exist_ok=True)
-    for roi in rois:
-        name = str(roi.get("name", "region"))
-        fname = unmasked_figure_filename(name)
-        study_out = os.path.join(fig_dir, fname)
-        plot_region_triplanar(
-            roi,
-            present,
-            peaks_by_arm,
-            background_by_arm,
-            locator_vol,
-            study_out,
-            locator_title=locator_title,
-            wm_mask=brain_mask,
-        )
-        paper_out = os.path.join(paper_dir, fname)
-        shutil.copy2(study_out, paper_out)
-        logging.info("Copied unmasked triplanar figure to %s", paper_out)
+    study_out = os.path.join(fig_dir, CONSOLIDATED_FIXEL_FIG)
+    plot_consolidated_fixels(
+        rois,
+        present,
+        peaks_by_arm,
+        background_by_arm,
+        locator_vol,
+        study_out,
+        locator_title=locator_title,
+        wm_mask=brain_mask,
+    )
+    paper_out = os.path.join(paper_dir, CONSOLIDATED_FIXEL_FIG)
+    shutil.copy2(study_out, paper_out)
+    logging.info("Copied consolidated fixel figure to %s", paper_out)
 
 
 if __name__ == "__main__":

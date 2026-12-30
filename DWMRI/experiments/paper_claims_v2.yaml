@@ -30,7 +30,7 @@ objective_rgs:
     ssim: [value, ssim_roi, drcnet_rgs_k16_s010]
 sampling:
   fragment: >-
-    At \(K=16\), random sampling raises DRCNet PSNR-ROI from ${d_seq} to ${d_rgs}~dB (a ${d_gain}~dB gain) and lowers FA-MAE from ${d_fa0} to ${d_fa1}. For Restormer, PSNR-ROI rises from ${r_seq} to ${r_rgs}~dB (a ${r_gain}~dB gain) and FA-MAE falls from ${r_fa0} to ${r_fa1}.
+    At \(K=16\) and the primary seed 91021, random sampling raises DRCNet PSNR-ROI from ${d_seq} to ${d_rgs}~dB (a ${d_gain}~dB gain) and lowers FA-MAE from ${d_fa0} to ${d_fa1}. For Restormer, PSNR-ROI rises from ${r_seq} to ${r_rgs}~dB (a ${r_gain}~dB gain) and FA-MAE falls from ${r_fa0} to ${r_fa1}.
   values:
     d_seq: [value, psnr_roi, drcnet_seq_k16]
     d_rgs: [value, psnr_roi, drcnet_rgs_k16_s010]
@@ -131,16 +131,15 @@ noise_endpoints:
     gap: [delta, psnr_roi, mppca_s020, mds2s_s020]
 noise_low:
   fragment: >-
-    At \(\sigma=0.05\), DRCNet (${drc}~dB) and Restormer (${rest}~dB) score higher in PSNR-ROI than Patch2Self (${p2s}~dB) and MD-S2S (${mds}~dB). Restormer also has lower FA-MAE than DRCNet, but only MP-PCA improves on the noisy input's FA-MAE of ${noisy}.
+    At \(\sigma=0.05\), Restormer (${rest}~dB) scores higher in PSNR-ROI than Patch2Self (${p2s}~dB), while DRCNet (${drc}~dB) does not. Restormer also has lower FA-MAE than DRCNet, but only MP-PCA improves on the noisy input's FA-MAE of ${noisy}.
   values:
     drc: [value, psnr_roi, drcnet_rgs_k16_s005]
     rest: [value, psnr_roi, restormer_rgs_k16_s005]
     p2s: [value, psnr_roi, p2s_s005]
-    mds: [value, psnr_roi, mds2s_s005]
     noisy: [value, fa_mae, noisy_s005]
 noise_high:
   fragment: >-
-    At \(\sigma=0.15\), DRCNet reaches ${d15}~dB PSNR-ROI, below MP-PCA (${mp15}~dB), MD-S2S (${mds15}~dB), and Patch2Self (${p15}~dB). At \(\sigma=0.20\), MD-S2S (${mds20}~dB) and Restormer (${r20}~dB) both exceed DRCNet (${d20}~dB), which is slightly above Patch2Self (${p20}~dB).
+    At \(\sigma=0.15\), DRCNet reaches ${d15}~dB PSNR-ROI, below MP-PCA (${mp15}~dB), MD-S2S (${mds15}~dB), and Patch2Self (${p15}~dB). At \(\sigma=0.20\), MD-S2S (${mds20}~dB) and Restormer (${r20}~dB) both exceed DRCNet (${d20}~dB), which is practically tied with Patch2Self (${p20}~dB).
   values:
     d15: [value, psnr_roi, drcnet_rgs_k16_s015]
     mp15: [value, psnr_roi, mppca_s015]
@@ -213,7 +212,7 @@ main_restormer:
     time: [value, sec_per_volume, restormer_rgs_k16_s010]
 main_supervised:
   fragment: >-
-    Supervised DRCNet reaches ${dp}~dB PSNR-ROI, a ${dg}~dB gain over its self-supervised counterpart, and supervised Restormer reaches ${rp}~dB, a ${rg}~dB gain. Only supervised DRCNet improves the noisy input's MD-MAE in the main comparison (from ${noisy} to ${dmd} in units of \(10^{-5}~\mathrm{mm^2/s}\)). Supervised Restormer's MD-MAE of \(${rmd}\times10^{-5}~\mathrm{mm^2/s}\) is unusually high and remains unexplained.
+    Supervised DRCNet reaches ${dp}~dB PSNR-ROI, a ${dg}~dB gain over its self-supervised counterpart, and supervised Restormer reaches ${rp}~dB, a ${rg}~dB gain. Only supervised DRCNet improves the noisy input's MD-MAE in the main comparison (from ${noisy} to ${dmd} in units of \(10^{-5}~\mathrm{mm^2/s}\)). Supervised Restormer's MD-MAE of \(${rmd}\times10^{-5}~\mathrm{mm^2/s}\) is driven by the native reconstruction: 28,250 ROI voxels (5.6\%) have a DWI \(\le 0\), and those voxels account for 83.7\% of its MD error.
   values:
     dp: [value, psnr_roi, drcnet_supervised_s010]
     dg: [delta, psnr_roi, drcnet_supervised_s010, drcnet_rgs_k16_s010]
@@ -237,7 +236,7 @@ abstract_rest:
     psnr: [value, psnr_roi, restormer_rgs_k5]
 abstract_sampling:
   fragment: >-
-    Across two backbones, random sampling improves PSNR-ROI over sequential windows by approximately \(${drc}\)--\(${rest}\)~dB at matched inference budget for one seed.
+    At the primary seed, random sampling improves PSNR-ROI over sequential windows by approximately \(${drc}\)--\(${rest}\)~dB at matched inference budget, but the RGS advantage is not consistent across seeds.
   values:
     drc: [delta_1dp, psnr_roi, drcnet_rgs_k16_s010, drcnet_seq_k16]
     rest: [delta_1dp, psnr_roi, restormer_rgs_k16_s010, restormer_seq_k16]
@@ -248,7 +247,7 @@ abstract_large:
     cost: [ratio, sec_per_volume, restormer3d_large_k16, restormer_rgs_k16_s010]
 intro_sampling:
   fragment: >-
-    At the same subset size and inference budget, random sampling raises D-Brain PSNR-ROI by about ${drc}--${rest}~dB in the two measured backbones for one seed.
+    At the same subset size and inference budget, the primary seed raises D-Brain PSNR-ROI by about ${drc}--${rest}~dB in the two measured backbones, but the RGS advantage is not consistent across seeds.
   values:
     drc: [delta_1dp, psnr_roi, drcnet_rgs_k16_s010, drcnet_seq_k16]
     rest: [delta_1dp, psnr_roi, restormer_rgs_k16_s010, restormer_seq_k16]

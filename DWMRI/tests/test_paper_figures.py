@@ -4,9 +4,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from paper_eval import plot_dbrain_qualitative, plot_wave_a_figures
-from paper_eval.paper_tables import MAIN_IDS, load_table
+from paper_eval import plot_dbrain_qualitative, plot_wave_a_figures, render_arch_figures
+from paper_eval.paper_tables import MAIN_IDS, TEX, load_table
+from restormer_hybrid_rgs.restormer_arch_2d import Restormer2D
 from utils.data import normalize_spatial_dimensions_with_params
+from utils.sequential_windows import sequential_edge_targets
 
 
 def test_plot_script_has_no_literals():
@@ -56,3 +58,84 @@ def test_wrong_arm_raises(monkeypatch):
     roi[0, 0, 0] = False
     with pytest.raises(ValueError, match="shape or ROI"):
         plot_dbrain_qualitative.check_arm("arm", pred, gt, roi, table)
+
+
+def test_pipeline_labels_match_method():
+    labels = render_arch_figures.pipeline_labels()
+    drawn = labels["loss_mask"] + " " + labels["target_name"]
+    assert labels["loss_mask"] == r"$m_i = 1$"
+    assert "noisy" in labels["target_name"]
+    assert "Ground Truth" not in drawn
+    svg = Path(render_arch_figures.OUT / "hybrid_rgs_description.svg")
+    if svg.is_file():
+        text = svg.read_text()
+        assert "Ground Truth" not in text
+        assert "m_i = 1" in text or r"$m_i = 1$" in text
+
+
+def test_sequential_marks_match_sampler():
+    marks = render_arch_figures.sequential_marks(16, 5, 4)
+    assert marks == [0, 1, 2, 3]
+    assert 15 not in marks
+    assert list(sequential_edge_targets(16, 5, 4)) == marks
+
+
+def test_diagrams_match_models():
+    specs = render_arch_figures.diagram_specs()
+    model = Restormer2D()
+    film = [name for name, _ in model.named_modules() if "film" in name.lower()]
+    assert specs["restormer2d"]["film_layers"] == 0
+    assert film == []
+    assert specs["drcnet3d"]["base_filters"] == 32
+    assert specs["restormer3d"]["dim"] == 12
+    assert specs["plain_cnn2d"]["conv_layers"] == 3
+    assert specs["res_cnn2d"]["residual_blocks"] == 2
+
+
+def test_maps_ignore_background():
+    rng = np.random.default_rng(0)
+    ref = rng.random((20, 20))
+    arm = ref + 0.01 * rng.standard_normal(ref.shape)
+    mask = np.zeros(ref.shape, bool)
+    mask[5:15, 5:15] = True
+    before = (
+        plot_dbrain_qualitative.map_limits(ref, mask),
+        plot_dbrain_qualitative.map_limits(ref, mask, error_of=arm),
+    )
+    ref[~mask], arm[~mask] = 99.0, -99.0
+    assert before == (
+        plot_dbrain_qualitative.map_limits(ref, mask),
+        plot_dbrain_qualitative.map_limits(ref, mask, error_of=arm),
+    )
+
+
+def test_fonts_are_readable():
+    source = Path(render_arch_figures.__file__).read_text()
+    sizes = [
+        float(token)
+        for token in __import__("re").findall(r"fontsize\s*=\s*([0-9.]+)", source)
+    ]
+    assert sizes and min(sizes) >= 7
+
+
+def test_every_float_is_referenced():
+    tex = TEX.read_text()
+    labels = __import__("re").findall(r"\\label\{((?:fig|tab):[^}]+)\}", tex)
+    missing = []
+    for label in labels:
+        if f"\\ref{{{label}}}" in tex:
+            continue
+        prefix, name = label.split(":", 1)
+        ranged = False
+        for other in labels:
+            if other == label or not other.startswith(prefix + ":"):
+                continue
+            if (
+                f"\\ref{{{other}}}--\\ref{{{label}}}" in tex
+                or f"\\ref{{{label}}}--\\ref{{{other}}}" in tex
+            ):
+                ranged = True
+                break
+        if not ranged:
+            missing.append(label)
+    assert missing == []

@@ -36,7 +36,7 @@ P2S_NII = (
     / "dbrain"
     / "bvalue_2500"
     / "noise_sigma_0.1"
-    / "backend_dipy_model_ols"
+    / "backend_exact_ols"
     / "denoised_patch2self.nii.gz"
 )
 # TODO: tech debt — denoised.npy is post-protocol (per-volume rescaled); stage denoised_native.npy before using this arm for DTI or the DL->MP-PCA cascade

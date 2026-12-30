@@ -53,6 +53,18 @@ FORBIDDEN = (
 SMOKE_ROWS = ("drcnet_rgs_k16_s010", "restormer_rgs_k16_s010", "plain_cnn_2d_k16")
 SMOKE_SETS = ("dbrain.reconstruct.n_preds=1", "dbrain.reconstruct.n_context_samples=1")
 NOISE_SEED = 91021
+REPLICATE_SEEDS = (91031, 91041)
+SEED_SETS = (  # only the training seed moves
+    "dbrain.train.seed={seed}",
+    f"dbrain.data.noise_seed={NOISE_SEED}",
+    f"dbrain.reconstruct.seed={NOISE_SEED}",
+)
+SEED_ROWS = (
+    "drcnet_seq_k16",
+    "drcnet_rgs_k16_s010",
+    "restormer_seq_k16",
+    "restormer_rgs_k16_s010",
+)
 MDS2S_SIGMAS = (0.05, 0.1, 0.15, 0.2)
 MDS2S_TRAIN_JOB = {
     0.05: "mds2s_dbrain_sigma_050_final",
@@ -173,6 +185,23 @@ def build_infer_job(
     for item in extra_sets:
         cmd += ["--set", item]
     return _driver_job(job_id, recipe, cmd, data_root)
+
+
+def sampling_gain_repeats(gains_by_backbone):
+    """Rule fixed before the runs: positive in every seed of every backbone."""
+    if any(len(gains) != 3 for gains in gains_by_backbone.values()):
+        raise ValueError("replicates_need_three_seeds")
+    return all(gain > 0 for gains in gains_by_backbone.values() for gain in gains)
+
+
+def build_seed_job(row, job, *, seed, data_root, out_root, exp_id) -> dict:
+    cmd = _training_command(job)
+    job_id = f"{row['id']}_seed{seed}"
+    cmd += ["--output-root", str(out_root / "retrain_root")]
+    cmd += _hybrid_tail(job_id, str(job.get("recipe", job["id"])), out_root, exp_id)
+    for item in SEED_SETS:
+        cmd += ["--set", item.format(seed=seed)]
+    return _driver_job(job_id, "seed_replicate", cmd, data_root)
 
 
 def build_retrain_job(row, job, *, data_root, out_root, retrain_root, exp_id) -> dict:
@@ -307,6 +336,11 @@ def build_wave(
                         mc_dropout=True,
                     )
                 )
+    elif wave == "seeds":
+        for row_id in SEED_ROWS:
+            row = by_id[row_id]
+            for seed in REPLICATE_SEEDS:
+                emitted.append(build_seed_job(row, jobs[row["job"]], seed=seed, **kw))
     elif wave == "retrain":
         root = _inside(data_root, retrain_root or out_root / "retrain_root")
         for row in inv["rows"]:
@@ -409,7 +443,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--wave", choices=("smoke", "infer", "retrain", "promote"), required=True
+        "--wave",
+        choices=("smoke", "infer", "retrain", "promote", "seeds"),
+        required=True,
     )
     parser.add_argument("--data-root", type=Path, default=Path("."))
     parser.add_argument("--out-root", type=Path, required=True)

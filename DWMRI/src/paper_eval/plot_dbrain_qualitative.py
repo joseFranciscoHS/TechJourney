@@ -32,14 +32,23 @@ from paper_eval.tier0b_gates import ROI_VOXELS
 from utils.eval_protocol import compute_roi_mask
 
 OUT = ROOT / "paper/figures"
+
+
+def map_limits(ref, mask, *, error_of=None):
+    """Display range from inside the brain only."""
+    if error_of is None:
+        return tuple(np.percentile(ref[mask], (1, 99)))
+    return 0.0, float(np.percentile(np.abs(error_of - ref)[mask], 98))
+
+
 ARRAYS = Path("tmp/tier0b/edge_arrays")
 LABELS = (
     "Noisy input",
     "MP-PCA",
     "Patch2Self",
     "MD-S2S",
-    "DRCNet-Hybrid-RGS",
-    "Restormer-Hybrid-RGS",
+    "DRCNet",
+    "Restormer",
 )
 LOGGER = logging.getLogger(__name__)
 
@@ -149,14 +158,14 @@ def _figure_grid(row_names, column_names):
     fig, axes = plt.subplots(
         len(row_names),
         len(column_names),
-        figsize=(1.68 * len(column_names), 1.55 * len(row_names)),
+        figsize=(7.4, 4.8),
         squeeze=False,
         layout="constrained",
     )
     for j, title in enumerate(column_names):
-        axes[0, j].set_title(title, fontsize=8)
+        axes[0, j].set_title(title, fontsize=9)
     for i, label in enumerate(row_names):
-        axes[i, 0].set_ylabel(label, fontsize=8)
+        axes[i, 0].set_ylabel(label, fontsize=9)
         for ax in axes[i]:
             ax.set(xticks=[], yticks=[])
             for spine in ax.spines.values():
@@ -164,22 +173,23 @@ def _figure_grid(row_names, column_names):
     return fig, axes
 
 
-def plot_qualitative(out, slices):
+def plot_qualitative(out, slices, mask):
     ref = slices["gt"]
     h, w = ref.shape
     cy, cx = h // 2, int(w * 0.42)
     rh, rw = h // 7, w // 7
     zoom = (slice(cy - rh, cy + rh), slice(cx - rw, cx + rw))
-    lo, hi = np.percentile(ref, [1, 99])
-    emax = np.percentile(np.abs(slices[MAIN_IDS[0]] - ref), 98)
+    lo, hi = map_limits(ref, mask)
+    emax = map_limits(ref, mask, error_of=slices[MAIN_IDS[0]])[1]
     fig, axes = _figure_grid(("DWI", "Zoom", "|Error|"), (*LABELS, "Clean reference"))
     for j, key in enumerate((*MAIN_IDS, "gt")):
-        image = slices[key]
+        image = np.array(slices[key], copy=True)
+        image[~mask] = np.nan
         axes[0, j].imshow(np.rot90(image), cmap="gray", vmin=lo, vmax=hi)
         axes[1, j].imshow(np.rot90(image[zoom]), cmap="gray", vmin=lo, vmax=hi)
-        error = axes[2, j].imshow(
-            np.rot90(np.abs(image - ref)), cmap="magma", vmin=0, vmax=emax
-        )
+        err = np.abs(slices[key] - ref)
+        err[~mask] = np.nan
+        error = axes[2, j].imshow(np.rot90(err), cmap="magma", vmin=0, vmax=emax)
     fig.colorbar(error, ax=list(axes[2]), shrink=0.8, label="Normalized intensity")
     fig.savefig(out / "dbrain_qualitative_main.png", dpi=250)
     plt.close(fig)
@@ -191,15 +201,19 @@ def plot_famd(out, maps):
     )
     for offset, metric, scale in ((0, "fa", 1), (2, "md", 1e5)):
         ref = maps["gt"][metric] * scale
-        err_max = np.percentile(np.abs(maps[MAIN_IDS[0]][metric] * scale - ref), 98)
-        lo, hi = (0, 0.8) if metric == "fa" else np.percentile(ref, [1, 99])
+        mask = np.isfinite(ref) & (maps["gt"]["fa"] > 0)
+        err_max = map_limits(ref, mask, error_of=maps[MAIN_IDS[0]][metric] * scale)[1]
+        lo, hi = (0, 0.8) if metric == "fa" else map_limits(ref, mask)
         for j, key in enumerate(("gt", *MAIN_IDS)):
-            data = maps[key][metric] * scale
+            data = np.array(maps[key][metric] * scale, copy=True)
+            data[~mask] = np.nan
             image = axes[offset, j].imshow(
                 np.rot90(data), cmap="gray", vmin=lo, vmax=hi
             )
+            err = np.abs(maps[key][metric] * scale - ref)
+            err[~mask] = np.nan
             error = axes[offset + 1, j].imshow(
-                np.rot90(np.abs(data - ref)), cmap="magma", vmin=0, vmax=err_max
+                np.rot90(err), cmap="magma", vmin=0, vmax=err_max
             )
         unit = "" if metric == "fa" else r"$10^{-5}$ mm$^2$/s"
         fig.colorbar(image, ax=list(axes[offset]), shrink=0.8, label=unit)
@@ -241,17 +255,24 @@ def main():
     parser.add_argument("--skip-per-gradient", action="store_true")
     args = parser.parse_args()
     root = args.root
+    table = load_table(root / args.csv)
     dwi, famd, series = _panels(
         root,
         root / args.arrays,
-        load_table(root / args.csv),
+        table,
         want_famd=not args.skip_famd,
     )
+    image_inventory = load_image_inventory(root / "experiments/dbrain_image_rows.yaml")
+    ref_cfg = load_inventory(root / image_inventory["reference_inventory"])["reference"]
+    ref = load_reference(ref_cfg, root)
+    mask = per_gradient_roi(ref.gt_full01, nb0=ref.nb0, threshold=ref.roi_threshold)[
+        :, :, ref.gt_full01.shape[2] // 2
+    ]
     out = root / args.out
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as folder:
         staging = Path(folder)
-        plot_qualitative(staging, dwi)
+        plot_qualitative(staging, dwi, mask)
         if not args.skip_famd:
             plot_famd(staging, famd)
         if not args.skip_per_gradient:

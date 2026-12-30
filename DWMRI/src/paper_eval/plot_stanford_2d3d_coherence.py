@@ -8,6 +8,10 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import nibabel as nib
 import numpy as np
+from scipy.ndimage import binary_fill_holes
+
+from paper_eval.plot_dbrain_qualitative import map_limits
+from paper_eval.wm_mask import load_shared_brain_mask
 
 ROOT = Path(__file__).resolve().parents[2]
 ARRAYS = ROOT / "tmp" / "paper_final_k16_stanford_fixels" / "arrays"
@@ -40,20 +44,27 @@ def main() -> None:
     dwi_idx = int(np.where(bvals > 100)[0][len(np.where(bvals > 100)[0]) // 2])
     vols = [(t, _load(a, f)) for a, t, f in ARMS]
     x, y, z = [s // 2 for s in vols[0][1].shape[:3]]
-    # Shared clim from noisy so denoising vs input is comparable.
-    ref = vols[0][1]
-    lo, hi = np.percentile(ref[..., dwi_idx][np.isfinite(ref[..., dwi_idx])], [1, 99])
+    # TODO: tech debt — median_otsu leaves ventricle holes on Stanford; fill them for display only.
+    mask = binary_fill_holes(load_shared_brain_mask(str(ARRAYS.parent)).astype(bool))
+    ref = vols[0][1][..., dwi_idx]
+    lo, hi = map_limits(ref, mask)
 
     views = [
-        ("Axial", lambda v: np.rot90(v[:, :, z, dwi_idx])),
-        ("Sagittal", lambda v: np.rot90(v[x, :, :, dwi_idx])),
-        ("Coronal", lambda v: np.rot90(v[:, y, :, dwi_idx])),
+        ("Axial", lambda v: (np.rot90(v[:, :, z, dwi_idx]), np.rot90(mask[:, :, z]))),
+        (
+            "Sagittal",
+            lambda v: (np.rot90(v[x, :, :, dwi_idx]), np.rot90(mask[x, :, :])),
+        ),
+        ("Coronal", lambda v: (np.rot90(v[:, y, :, dwi_idx]), np.rot90(mask[:, y, :]))),
     ]
-    fig, axes = plt.subplots(3, len(vols), figsize=(1.8 * len(vols), 5.6), dpi=200)
+    fig, axes = plt.subplots(3, len(vols), figsize=(7.4, 6.2), dpi=200)
     for j, (title, vol) in enumerate(vols):
-        axes[0, j].set_title(title, fontsize=8)
+        axes[0, j].set_title(title, fontsize=9)
         for i, (vname, fn) in enumerate(views):
-            axes[i, j].imshow(fn(vol), cmap="gray", vmin=lo, vmax=hi)
+            image, plane_mask = fn(vol)
+            image = np.array(image, copy=True)
+            image[~binary_fill_holes(plane_mask)] = np.nan
+            axes[i, j].imshow(image, cmap="gray", vmin=lo, vmax=hi)
             axes[i, j].axis("off")
             if j == 0:
                 axes[i, j].text(

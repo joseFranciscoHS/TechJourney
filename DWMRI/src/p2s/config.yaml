@@ -6,14 +6,11 @@ wandb:
 dbrain:
   patch2self:
     # ---------- backend selection ----------------------------------------
-    # "dipy"             — DIPY's built-in patch2self (default)
+    # "exact_ols"         — leave-one-gradient-out OLS (default; Patch2Self 2020)
     # "sklearn_reference" — volume hold-out sklearn regression (MD-S2S style)
-    backend: "dipy"
-    # ---------- DIPY backend options ------------------------------------
-    model: "ols"            # "ols" (accurate) or "ridge" (faster)
-    shift_intensity: true   # shift intensities before denoising
-    clip_negative_vals: false
+    backend: "exact_ols"
     b0_threshold: 50        # bvals <= this are b0 (never denoised)
+    max_cond: 1.0e8         # reject a Gram block above this condition number
     # ---------- sklearn_reference backend options -----------------------
     sklearn_model: "ols"          # "ols" | "ridge" | "lasso" | "mlp"
     patch_radius: [3, 3, 3]       # spatial half-width; [0,0,0] = per-voxel
@@ -40,12 +37,9 @@ dbrain:
 stanford:
   patch2self:
     # ---------- backend selection ----------------------------------------
-    backend: "dipy"               # change to "sklearn_reference" to use MD-S2S style
-    # ---------- DIPY backend options ------------------------------------
-    model: "ols"
-    shift_intensity: true
-    clip_negative_vals: false
+    backend: "exact_ols"
     b0_threshold: 50
+    max_cond: 1.0e8
     # ---------- sklearn_reference backend options -----------------------
     sklearn_model: "ols"          # "ols" | "ridge" | "lasso" | "mlp"
     patch_radius: [3, 3, 3]       # [0,0,0] = single-voxel patches (fast, low RAM)

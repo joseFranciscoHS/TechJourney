@@ -20,9 +20,13 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.gridspec import GridSpec  # noqa: E402
 
+from paper_eval.plot_dbrain_qualitative import map_limits
 from paper_eval.plot_fixels import (
-    TRIPLANAR_ARMS,
+    ARM_LABELS,
+    DEFAULT_ARMS,
+    REGION_LABELS,
     TRIPLANAR_PLANES,
+    display_roi,
     full_slice,
     load_rois,
     plane_roi,
@@ -30,6 +34,7 @@ from paper_eval.plot_fixels import (
     roi_slice,
     roi_to_cube,
 )
+from paper_eval.wm_mask import load_shared_brain_mask
 
 B0_BVAL_THR = 50.0
 DWI_BVAL_THR = 100.0
@@ -104,7 +109,7 @@ def plot_dwi_zoom_panel(
     ax.set_yticks([])
     ax.set_aspect("equal")
     if title:
-        ax.set_title(title, fontsize=title_fontsize)
+        ax.set_title(title, fontsize=title_fontsize, rotation=35, ha="left", pad=2)
 
 
 def plot_region_triplanar_dwi(
@@ -175,6 +180,68 @@ def plot_region_triplanar_dwi(
     return out_path
 
 
+CONSOLIDATED_DWI_FIG = "stanford_dwi_consolidated.png"
+
+
+def plot_consolidated_dwi(
+    rois: Sequence[Dict[str, Any]],
+    arms: Sequence[str],
+    vols_by_arm: Dict[str, np.ndarray],
+    locator_vol: np.ndarray,
+    out_path: str,
+    vmin: float,
+    vmax: float,
+    *,
+    dpi: int = 250,
+) -> str:
+    """One paper figure: three ROIs, wider DWI crops, readable method names."""
+    n_cols = 1 + len(arms)
+    fig = plt.figure(figsize=(10.8, 4.85))
+    gs = GridSpec(
+        len(rois),
+        n_cols,
+        figure=fig,
+        width_ratios=[1.35] + [1.0] * len(arms),
+        hspace=0.18,
+        wspace=0.08,
+    )
+    shape = locator_vol.shape[:3]
+    for r, roi in enumerate(rois):
+        shown = display_roi(roi, shape)
+        ax_loc = fig.add_subplot(gs[r, 0])
+        plot_locator_panel(
+            ax_loc,
+            full_slice(locator_vol, shown),
+            shown,
+            title="Noisy DWI" if r == 0 else None,
+            title_fontsize=11,
+            vmin=vmin,
+            vmax=vmax,
+        )
+        ax_loc.set_ylabel(
+            REGION_LABELS.get(str(roi.get("name")), str(roi.get("name"))),
+            fontsize=11,
+        )
+        for c, arm in enumerate(arms):
+            ax = fig.add_subplot(gs[r, 1 + c])
+            plot_dwi_zoom_panel(
+                ax,
+                roi_slice(vols_by_arm[arm], shown),
+                vmin=vmin,
+                vmax=vmax,
+                title=ARM_LABELS.get(arm, arm) if r == 0 else None,
+                title_fontsize=10,
+            )
+    fig.subplots_adjust(
+        left=0.055, right=0.995, top=0.80, bottom=0.04, wspace=0.08, hspace=0.22
+    )
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    fig.savefig(out_path, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
+    logging.info("Saved consolidated DWI figure: %s", out_path)
+    return out_path
+
+
 def main(argv: Optional[list[str]] = None) -> None:
     """CLI: triplanar per-region noisy-vs-denoised DWI zooms."""
     import argparse
@@ -188,7 +255,7 @@ def main(argv: Optional[list[str]] = None) -> None:
         default=None,
         help="Path to stanford_fixel_rois.yaml (default: beside plot_fixels.py)",
     )
-    parser.add_argument("--arms", default=TRIPLANAR_ARMS)
+    parser.add_argument("--arms", default=DEFAULT_ARMS)
     parser.add_argument(
         "--paper-dir",
         default=None,
@@ -243,27 +310,19 @@ def main(argv: Optional[list[str]] = None) -> None:
         )
 
     locator_vol = vols_by_arm["noisy"]
-    vmin, vmax = shared_clim(locator_vol)
-    logging.info("Shared noisy DWI clim: [%.4f, %.4f]", vmin, vmax)
+    mask = load_shared_brain_mask(study_root).astype(bool)
+    vmin, vmax = map_limits(locator_vol, mask)
+    logging.info("Shared noisy DWI clim inside brain: [%.4f, %.4f]", vmin, vmax)
 
     os.makedirs(fig_dir, exist_ok=True)
     os.makedirs(paper_dir, exist_ok=True)
-    for roi in rois:
-        name = str(roi.get("name", "region"))
-        fname = dwi_figure_filename(name)
-        study_out = os.path.join(fig_dir, fname)
-        plot_region_triplanar_dwi(
-            roi,
-            present,
-            vols_by_arm,
-            locator_vol,
-            study_out,
-            vmin=vmin,
-            vmax=vmax,
-        )
-        paper_out = os.path.join(paper_dir, fname)
-        shutil.copy2(study_out, paper_out)
-        logging.info("Copied DWI triplanar figure to %s", paper_out)
+    study_out = os.path.join(fig_dir, CONSOLIDATED_DWI_FIG)
+    plot_consolidated_dwi(
+        rois, present, vols_by_arm, locator_vol, study_out, vmin, vmax
+    )
+    paper_out = os.path.join(paper_dir, CONSOLIDATED_DWI_FIG)
+    shutil.copy2(study_out, paper_out)
+    logging.info("Copied consolidated DWI figure to %s", paper_out)
 
 
 if __name__ == "__main__":

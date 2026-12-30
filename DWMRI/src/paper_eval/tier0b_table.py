@@ -24,7 +24,13 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 from paper_eval.dbrain_dti_rows import PAPER_SIGMAS, load_inventory
 from paper_eval.dti_metrics import DTI_PROTOCOL_VERSION
-from paper_eval.tier0b_batch import INVENTORY, MDS2S_SIGMAS, NOISE_SEED, mds2s_id
+from paper_eval.tier0b_batch import (
+    INVENTORY,
+    MDS2S_SIGMAS,
+    NOISE_SEED,
+    REPLICATE_SEEDS,
+    mds2s_id,
+)
 from paper_eval.tier0b_gates import ROI_VOXELS, load_registry
 from utils.eval_protocol import IMAGE_PROTOCOL_VERSION
 
@@ -254,7 +260,7 @@ def _label_of(inv: Mapping[str, Any], row_id: str) -> str:
     labels = {
         "noisy": "Noisy input",
         "mppca": "MP-PCA",
-        "p2s": "Patch2Self (DIPY OLS)",
+        "p2s": "Patch2Self (exact OLS)",
         "mds2s": "MD-S2S (Conv2D)",
     }
     for prefix, label in labels.items():
@@ -284,7 +290,7 @@ def _p2s_metrics_dir(root: Path, sigma: float, results: Optional[Path] = None) -
         / "dbrain"
         / "bvalue_2500"
         / f"noise_sigma_{leaf}"
-        / "backend_dipy_model_ols"
+        / "backend_exact_ols"
     )
 
 
@@ -453,6 +459,81 @@ def build_table(
     return rows
 
 
+SEED_TABLE = "seed_replicates.csv"
+SEED_FIELDS = (
+    "backbone",
+    "seed",
+    "rgs_psnr_roi",
+    "seq_psnr_roi",
+    "gain",
+    "gpu_name",
+    "source",
+)
+SEED_PAIRS = (
+    ("DRCNet", "drcnet_rgs_k16_s010", "drcnet_seq_k16"),
+    ("Restormer", "restormer_rgs_k16_s010", "restormer_seq_k16"),
+)
+
+
+def _clip_psnr_roi(entry: Mapping[str, Any]) -> float:
+    return float(entry["image_metrics"]["variants"]["clip"]["roi"]["psnr"])
+
+
+def build_seed_replicates(results: Path, *, root: Path) -> list[dict]:
+    """Three-seed RGS-minus-sequential PSNR-ROI table. Seed 91021 comes from the main CSV."""
+    table = {
+        row["id"]: row
+        for row in csv.DictReader((results / TABLE_NAME).open(encoding="utf-8"))
+    }
+    registry_path = results / "seed_registry.jsonl"
+    registry = load_registry(registry_path)
+    rows = []
+    for backbone, rgs_id, seq_id in SEED_PAIRS:
+        rgs = float(table[rgs_id]["psnr_roi"])
+        seq = float(table[seq_id]["psnr_roi"])
+        rows.append(
+            {
+                "backbone": backbone,
+                "seed": str(NOISE_SEED),
+                "rgs_psnr_roi": rgs,
+                "seq_psnr_roi": seq,
+                "gain": rgs - seq,
+                "gpu_name": table[rgs_id].get("gpu_name", ""),
+                "source": str((results / TABLE_NAME).relative_to(root)),
+            }
+        )
+        for seed in REPLICATE_SEEDS:
+            rgs_job = f"{rgs_id}_seed{seed}"
+            seq_job = f"{seq_id}_seed{seed}"
+            if rgs_job not in registry or seq_job not in registry:
+                raise ValueError(f"seed_registry_missing {rgs_job} or {seq_job}")
+            rgs = _clip_psnr_roi(registry[rgs_job])
+            seq = _clip_psnr_roi(registry[seq_job])
+            rows.append(
+                {
+                    "backbone": backbone,
+                    "seed": str(seed),
+                    "rgs_psnr_roi": rgs,
+                    "seq_psnr_roi": seq,
+                    "gain": rgs - seq,
+                    "gpu_name": (registry[rgs_job].get("hardware") or {}).get(
+                        "gpu_name", ""
+                    ),
+                    "source": str(registry_path.relative_to(root)),
+                }
+            )
+    return rows
+
+
+def write_seed_replicates(rows: Sequence[Mapping[str, Any]], path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=SEED_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
 def write_table(rows: Sequence[Mapping[str, Any]], path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -468,9 +549,16 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--seeds", action="store_true")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     results = args.results if args.results.is_absolute() else (root / args.results)
+    if args.seeds:
+        rows = build_seed_replicates(results, root=root)
+        out = args.out or (results / SEED_TABLE)
+        write_seed_replicates(rows, out)
+        print(json.dumps({"rows": len(rows), "csv": str(out)}, indent=2))
+        return
     rows = build_table(results=results, root=root)
     out = args.out or (results / TABLE_NAME)
     write_table(rows, out)

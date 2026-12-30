@@ -630,7 +630,7 @@ jobs:
   - --dataset
   - dbrain
   - --backend
-  - dipy
+  - exact_ols
   - --seed
   - '91021'
   - --reproducible
@@ -647,7 +647,7 @@ jobs:
   - --dataset
   - stanford
   - --backend
-  - dipy
+  - exact_ols
   - --seed
   - '91022'
   - --reproducible
@@ -3847,7 +3847,7 @@ jobs:
   - --dataset
   - dbrain
   - --backend
-  - dipy
+  - exact_ols
   - --seed
   - '91021'
   - --reproducible
@@ -3994,7 +3994,7 @@ jobs:
   - --dataset
   - dbrain
   - --backend
-  - dipy
+  - exact_ols
   - --seed
   - '91021'
   - --reproducible
@@ -4141,7 +4141,7 @@ jobs:
   - --dataset
   - dbrain
   - --backend
-  - dipy
+  - exact_ols
   - --seed
   - '91021'
   - --reproducible
@@ -4288,7 +4288,7 @@ jobs:
   - --dataset
   - dbrain
   - --backend
-  - dipy
+  - exact_ols
   - --seed
   - '91021'
   - --reproducible

@@ -1,6 +1,7 @@
 import re
 from decimal import Decimal
 
+import numpy as np
 import pytest
 
 from paper_eval.paper_claims import render_claims
@@ -30,6 +31,23 @@ def test_noise_sweep_md_claim():
         noisy = Decimal(table[f"noisy_{tag}"]["md_mae_mm2_s"])
         for method in SIGMA_METHODS[1:]:
             assert Decimal(table[f"{method}_{tag}"]["md_mae_mm2_s"]) >= noisy
+
+
+def test_rankings_against_patch2self():
+    rows = load_table()
+    for tag in ("s005", "s010", "s015", "s020"):
+        p2s = Decimal(rows[f"p2s_{tag}"]["psnr_roi"])
+        rest = Decimal(rows[f"restormer_rgs_k16_{tag}"]["psnr_roi"])
+        drc = Decimal(rows[f"drcnet_rgs_k16_{tag}"]["psnr_roi"])
+        assert rest > p2s
+        if tag in {"s005", "s015"}:
+            assert drc < p2s
+        assert Decimal(rows[f"drcnet_rgs_k16_{tag}"]["fa_mae"]) < Decimal(
+            rows[f"p2s_{tag}"]["fa_mae"]
+        )
+        assert Decimal(rows[f"restormer_rgs_k16_{tag}"]["fa_mae"]) < Decimal(
+            rows[f"p2s_{tag}"]["fa_mae"]
+        )
 
 
 def test_main_comparison_rankings_at_primary_noise():
@@ -67,12 +85,47 @@ def test_protocol_statements():
         "native DWI outputs",
         "excluding \\(b=0\\) volumes",
         "506,452 voxels",
-        r"\texttt{version=3}",
+        "exact OLS",
         r"360 epochs on \(32\times32\) patches with stride 8",
         "192 prediction draws per target volume",
         "nearest window that contains it",
         "Stanford HARDI $K$ sweep (per-volume rescaling)",
         "NVIDIA L4 with CUDA 12.1",
         "Tesla T4",
+        "clipped to $[0,1]$",
     ):
         assert statement in tex
+
+
+def test_noise_clipping_is_stated():
+    from utils.noise import add_noise
+
+    tex = TEX.read_text()
+    assert (
+        "clipped to $[0,1]$" in tex
+        or "clip the corrupted" in tex.lower()
+        or "clipped to [0,1]" in tex
+    )
+    noisy = add_noise(np.ones((4, 4, 2, 2)), 0.2, noise_type="rician")
+    assert float(noisy.max()) <= 1.0
+
+
+def test_unsupported_statements_are_gone():
+    tex = TEX.read_text()
+    assert "memory demand" not in tex
+    assert "homogeneous tissue" not in tex
+
+
+def test_required_citations():
+    tex = TEX.read_text()
+    bib = (TEX.parent / "references.bib").read_text()
+    for key in (
+        "xiang2023ddm2",
+        "fadnavis2024patch2self2",
+        "martin2025ssdlft",
+        "jones2004rician",
+    ):
+        assert key in bib
+        assert key in tex
+        block = bib.split("{" + key, 1)[1].split("@", 1)[0]
+        assert "doi" in block.lower() or "url" in block.lower()

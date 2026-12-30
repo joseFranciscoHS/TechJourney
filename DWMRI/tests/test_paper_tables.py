@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from paper_eval.paper_tables import (
@@ -19,7 +21,20 @@ def test_tex_tables_match_sources():
 def test_md_scale_and_tie():
     assert fmt("0.00007594824", 2, 100000) == "7.59"
     assert fmt("0.00007595000", 2, 100000) == "7.60"
-    assert bold_ids(load_table(), "md_mae_mm2_s", MAIN_IDS[2:]) == {
+    table = load_table()
+    winners = bold_ids(table, "md_mae_mm2_s", MAIN_IDS[2:])
+    p2s = Decimal(table["p2s_s010"]["md_mae_mm2_s"])
+    drc = Decimal(table["drcnet_rgs_k16_s010"]["md_mae_mm2_s"])
+    if p2s < drc:
+        assert winners == {"p2s_s010"}
+    elif drc < p2s:
+        assert winners == {"drcnet_rgs_k16_s010"}
+    else:
+        assert winners == {"p2s_s010", "drcnet_rgs_k16_s010"}
+    # Synthetic tie: equal displayed MD keeps both bold.
+    tied = {key: dict(row) for key, row in table.items()}
+    tied["p2s_s010"]["md_mae_mm2_s"] = tied["drcnet_rgs_k16_s010"]["md_mae_mm2_s"]
+    assert bold_ids(tied, "md_mae_mm2_s", MAIN_IDS[2:]) == {
         "p2s_s010",
         "drcnet_rgs_k16_s010",
     }

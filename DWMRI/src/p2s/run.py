@@ -1,9 +1,9 @@
 """
 Patch2Self pipeline for full DWI reconstruction.
 
-Applies DIPY's classical Patch2Self denoiser to a full 4D DWI dataset.
+Applies exact leave-one-gradient-out OLS Patch2Self to a full 4D DWI dataset.
 b0 volumes (bvals <= b0_threshold) are kept untouched; only diffusion-weighted
-volumes (bvals > b0_threshold) are denoised (b0_denoising=False).
+volumes (bvals > b0_threshold) are denoised.
 Supports Stanford (DIPY built-in HARDI) and dBrain datasets.
 
 Usage (programmatic):
@@ -25,9 +25,9 @@ from typing import Optional
 
 import numpy as np
 from dipy.data import get_fnames
-from dipy.denoise.patch2self import patch2self
 from dipy.io.image import load_nifti, save_nifti
 
+from p2s.exact_ols import DEFAULT_MAX_COND, patch2self_exact
 from p2s.sklearn_patch2self import patch2self_sklearn
 from paper_eval.dti_metrics import evaluate_dti_canonical, save_dti_metrics
 from utils import setup_logging
@@ -56,27 +56,43 @@ def _resolve_nii_path(settings_data):
     Resolve NIfTI path for dBrain, trying default path then the lightning fallback.
     Raises FileNotFoundError if neither exists.
     """
-    for attr in ("nii_path", "nii_path_lightning"):
-        path = getattr(settings_data, attr, None)
+    local = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "dbrain",
+        "D_BRAIN_b2500_6_60_14_HCP_nless.nii",
+    )
+    for path in (
+        getattr(settings_data, "nii_path", None),
+        getattr(settings_data, "nii_path_lightning", None),
+        local,
+    ):
         if path and os.path.exists(path):
             logging.info(f"Using NIfTI path: {path}")
             return path
     raise FileNotFoundError(
-        "No accessible NIfTI path found. Tried nii_path and nii_path_lightning. "
-        "Check p2s/config.yaml data section."
+        "No accessible NIfTI path found. Tried nii_path, nii_path_lightning and "
+        "the repo dbrain/ folder. Check p2s/config.yaml data section."
     )
 
 
 def _resolve_bvecs_path(settings_data):
     """Resolve bvecs path for dBrain, trying default then lightning fallback."""
-    for attr in ("bvecs_path", "bvecs_path_lightning"):
-        path = getattr(settings_data, attr, None)
+    local = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "dbrain",
+        "D_BRAIN_b2500_6_60_HCP_b_matrix.txt",
+    )
+    for path in (
+        getattr(settings_data, "bvecs_path", None),
+        getattr(settings_data, "bvecs_path_lightning", None),
+        local,
+    ):
         if path and os.path.exists(path):
             logging.info(f"Using bvecs path: {path}")
             return path
     raise FileNotFoundError(
-        "No accessible bvecs path found. Tried bvecs_path and bvecs_path_lightning. "
-        "Check p2s/config.yaml data section."
+        "No accessible bvecs path found. Tried bvecs_path, bvecs_path_lightning and "
+        "the repo dbrain/ folder. Check p2s/config.yaml data section."
     )
 
 
@@ -85,17 +101,17 @@ def _output_subdir(settings):
     Build dataset-specific subdirectory suffix consistent with other modules
     (bvalue / noise_sigma).
     """
-    backend = str(getattr(settings.patch2self, "backend", "dipy")).lower()
+    backend = str(getattr(settings.patch2self, "backend", "exact_ols")).lower()
     if backend == "sklearn_reference":
         backend_suffix = (
             f"backend_sklearn_reference"
             f"_model_{getattr(settings.patch2self, 'sklearn_model', 'ols')}"
             f"_stride_{int(getattr(settings.patch2self, 'patch_stride', 1))}"
         )
+    elif backend == "exact_ols":
+        backend_suffix = "backend_exact_ols"
     else:
-        backend_suffix = (
-            f"backend_dipy_model_{getattr(settings.patch2self, 'model', 'ols')}"
-        )
+        raise ValueError(f"p2s_unknown_backend {backend}")
 
     return os.path.join(
         f"bvalue_{settings.data.bvalue}",
@@ -116,46 +132,40 @@ def _log_gradient_split(bvals, b0_threshold):
 
 
 def denoise_dwi_patch2self(data_4d, bvals, p2s_cfg):
-    """Run DIPY Patch2Self on the full 4D DWI dataset.
+    """Run exact OLS Patch2Self on the full 4D DWI dataset.
 
-    b0 volumes (bvals <= b0_threshold) are left intact (b0_denoising=False).
-    Only diffusion-weighted volumes are denoised.
+    b0 volumes (bvals <= b0_threshold) are copied unchanged. The regression
+    sees only the DWI stack ``data_4d[..., nb0:]``.
 
     Args:
         data_4d:  np.ndarray shape (X, Y, Z, V) — normalized 4D data.
         bvals:    1D array of b-values, length V.
-        p2s_cfg:  Munch with model, shift_intensity, clip_negative_vals,
-                  b0_threshold.
+        p2s_cfg:  Munch with b0_threshold and optional max_cond.
 
     Returns:
         denoised_4d: np.ndarray same shape, float32.
     """
     b0_threshold = int(getattr(p2s_cfg, "b0_threshold", 50))
-    n_b0, n_dwi = _log_gradient_split(bvals, b0_threshold)
+    _, n_dwi = _log_gradient_split(bvals, b0_threshold)
 
     if n_dwi == 0:
         logging.warning("No DWI volumes; returning input unchanged.")
         return data_4d.copy().astype(np.float32)
 
+    max_cond = float(getattr(p2s_cfg, "max_cond", DEFAULT_MAX_COND))
     logging.info(
-        f"Running DIPY patch2self on {data_4d.shape} — "
-        f"model='{p2s_cfg.model}', "
-        f"shift_intensity={p2s_cfg.shift_intensity}, "
-        f"clip_negative_vals={p2s_cfg.clip_negative_vals}, "
-        f"b0_threshold={b0_threshold}"
+        "Running exact OLS Patch2Self on %s — b0_threshold=%s, max_cond=%s",
+        data_4d.shape,
+        b0_threshold,
+        max_cond,
     )
     t0 = time.time()
-    denoised = patch2self(
-        data_4d.astype(np.float64),
-        bvals,
-        model=p2s_cfg.model,
-        b0_threshold=b0_threshold,
-        shift_intensity=p2s_cfg.shift_intensity,
-        clip_negative_vals=p2s_cfg.clip_negative_vals,
-        b0_denoising=False,
-        verbose=True,
+    denoised = np.array(data_4d, dtype=np.float64, copy=True)
+    dwi_mask = np.asarray(bvals) > b0_threshold
+    denoised[..., dwi_mask] = patch2self_exact(
+        denoised[..., dwi_mask], max_cond=max_cond
     )
-    logging.info(f"DIPY patch2self completed in {time.time() - t0:.1f}s")
+    logging.info("Exact OLS Patch2Self completed in %.1fs", time.time() - t0)
     logging.info(
         f"Denoised stats — min: {denoised.min():.4f}, "
         f"max: {denoised.max():.4f}, mean: {denoised.mean():.4f}"
@@ -357,20 +367,20 @@ def main(
 
         subdir = _output_subdir(settings)
 
-        # Denoise — backend selected by config (dipy | sklearn_reference)
-        backend = str(getattr(settings.patch2self, "backend", "dipy")).lower()
+        # Denoise — backend selected by config (exact_ols | sklearn_reference)
+        backend = str(getattr(settings.patch2self, "backend", "exact_ols")).lower()
         logging.info(f"Starting Patch2Self denoising (backend='{backend}')...")
         t_denoise = time.time()
         if backend == "sklearn_reference":
             denoised_data = denoise_dwi_sklearn_reference(
                 noisy_data, bvals, settings.patch2self
             )
-        else:
-            if backend != "dipy":
-                logging.warning(f"Unknown backend '{backend}'; falling back to 'dipy'.")
+        elif backend == "exact_ols":
             denoised_data = denoise_dwi_patch2self(
                 noisy_data, bvals, settings.patch2self
             )
+        else:
+            raise ValueError(f"p2s_unknown_backend {backend}")
         denoise_seconds = time.time() - t_denoise
         logging.info(f"Denoised output shape: {denoised_data.shape}")
 
@@ -526,7 +536,9 @@ def main(
             config={
                 "dataset": dataset,
                 "architecture": "patch2self",
-                "backend": str(getattr(settings.patch2self, "backend", "dipy")).lower(),
+                "backend": str(
+                    getattr(settings.patch2self, "backend", "exact_ols")
+                ).lower(),
                 "b0_threshold": int(getattr(settings.patch2self, "b0_threshold", 50)),
             },
             metrics_policy=metrics_policy,
@@ -617,7 +629,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--backend",
         default=None,
-        choices=["dipy", "sklearn_reference"],
+        choices=["exact_ols", "sklearn_reference"],
         help="Optional backend override without editing config.yaml",
     )
     parser.add_argument("--seed", type=int, default=None)

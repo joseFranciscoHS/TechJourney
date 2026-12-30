@@ -1,0 +1,546 @@
+{
+  "n_rows": 45,
+  "n_fail": 0,
+  "rows": [
+    {
+      "id": "drcnet_rgs_k16_s010",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_rgs_k16_s010",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.69..26.34 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_rgs_k16_s010",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_rgs_k16_s010",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.35..25.78 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_supervised_s010",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_supervised_s010",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "29.23..29.67 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_supervised_s010",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_supervised_s010",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "26.60..27.79 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_angular_only_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_angular_only_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "17.80..18.68 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_spatial_only",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_spatial_only",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "23.50..24.00 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_seq_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_seq_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.19..26.13 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_seq_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_seq_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "24.83..25.38 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_rgs_k5",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_rgs_k5",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "24.78..25.29 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_rgs_k10",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_rgs_k10",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "24.84..25.41 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_rgs_k24",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_rgs_k24",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "24.78..25.52 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_rgs_k30",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_rgs_k30",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "24.24..24.73 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_rgs_k5",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_rgs_k5",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "26.03..26.23 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_rgs_k10",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_rgs_k10",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.70..26.15 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_rgs_k24",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_rgs_k24",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.25..25.67 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_rgs_k30",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_rgs_k30",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.62..26.11 dB"
+        }
+      ]
+    },
+    {
+      "id": "plain_cnn_2d_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "plain_cnn_2d_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "24.59..25.19 dB"
+        }
+      ]
+    },
+    {
+      "id": "res_cnn_2d_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "res_cnn_2d_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "26.13..26.50 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_2d_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_2d_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "26.71..27.13 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer3d_large_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer3d_large_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "26.38..26.83 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_rgs_k16_s005",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_rgs_k16_s005",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "30.16..30.80 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_rgs_k16_s015",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_rgs_k16_s015",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "20.54..21.26 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_rgs_k16_s020",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_rgs_k16_s020",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "18.07..18.81 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_rgs_k16_s005",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_rgs_k16_s005",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "30.87..31.83 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_rgs_k16_s015",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_rgs_k16_s015",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "21.70..22.41 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_rgs_k16_s020",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_rgs_k16_s020",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "18.91..19.65 dB"
+        }
+      ]
+    },
+    {
+      "id": "drcnet_film_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "drcnet_film_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "24.83..25.21 dB"
+        }
+      ]
+    },
+    {
+      "id": "restormer_film_k16",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "restormer_film_k16",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.54..25.88 dB"
+        }
+      ]
+    },
+    {
+      "id": "mds2s_s005",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mds2s_s005",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "29.13..30.42 dB"
+        }
+      ]
+    },
+    {
+      "id": "mds2s_s010",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mds2s_s010",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.78..26.81 dB"
+        }
+      ]
+    },
+    {
+      "id": "mds2s_s015",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mds2s_s015",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "22.08..23.27 dB"
+        }
+      ]
+    },
+    {
+      "id": "mds2s_s020",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mds2s_s020",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "19.06..19.89 dB"
+        }
+      ]
+    },
+    {
+      "id": "mds2s_s010_mcdropout",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mds2s_s010_mcdropout",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.72..26.73 dB"
+        }
+      ]
+    },
+    {
+      "id": "noisy_s005",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "noisy_s005",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.98..26.03 dB"
+        }
+      ]
+    },
+    {
+      "id": "noisy_s010",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "noisy_s010",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "19.98..20.03 dB"
+        }
+      ]
+    },
+    {
+      "id": "noisy_s015",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "noisy_s015",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "16.55..16.59 dB"
+        }
+      ]
+    },
+    {
+      "id": "noisy_s020",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "noisy_s020",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "14.13..14.21 dB"
+        }
+      ]
+    },
+    {
+      "id": "mppca_s005",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mppca_s005",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "33.75..34.07 dB"
+        }
+      ]
+    },
+    {
+      "id": "mppca_s010",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mppca_s010",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "27.21..27.33 dB"
+        }
+      ]
+    },
+    {
+      "id": "mppca_s015",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mppca_s015",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "22.75..23.03 dB"
+        }
+      ]
+    },
+    {
+      "id": "mppca_s020",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "mppca_s020",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "19.30..19.74 dB"
+        }
+      ]
+    },
+    {
+      "id": "p2s_s005",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "p2s_s005",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "30.86..31.45 dB"
+        }
+      ]
+    },
+    {
+      "id": "p2s_s010",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "p2s_s010",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "25.35..25.68 dB"
+        }
+      ]
+    },
+    {
+      "id": "p2s_s015",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "p2s_s015",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "21.51..21.70 dB"
+        }
+      ]
+    },
+    {
+      "id": "p2s_s020",
+      "level": "PASS",
+      "checks": [
+        {
+          "row": "p2s_s020",
+          "name": "directions",
+          "level": "PASS",
+          "detail": "18.46..18.68 dB"
+        }
+      ]
+    }
+  ]
+}

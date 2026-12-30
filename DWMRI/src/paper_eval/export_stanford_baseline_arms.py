@@ -113,7 +113,7 @@ def export_p2s(
             os.path.join(
                 root,
                 "tmp/paper_final_k16_out/p2s/output/stanford/"
-                "bvalue_2000/noise_sigma_0.01/backend_dipy_model_ols/"
+                "bvalue_2000/noise_sigma_0.01/backend_exact_ols/"
                 "denoised_patch2self.nii.gz",
             ),
             os.path.join(

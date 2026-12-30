@@ -45,26 +45,26 @@ rows:
       kind: dwi01_npy
       path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_200/denoised_native.npy
   - id: p2s_s005
-    label: Patch2Self (DIPY OLS) sigma=0.05
+    label: Patch2Self (exact OLS) sigma=0.05
     sigma: 0.05
     source:
       kind: nifti_fov01
-      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.05/backend_dipy_model_ols/denoised_patch2self.nii.gz
+      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.05/backend_exact_ols/denoised_patch2self.nii.gz
   - id: p2s_s010
-    label: Patch2Self (DIPY OLS)
+    label: Patch2Self (exact OLS)
     sigma: 0.10
     source:
       kind: nifti_fov01
-      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.1/backend_dipy_model_ols/denoised_patch2self.nii.gz
+      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.1/backend_exact_ols/denoised_patch2self.nii.gz
   - id: p2s_s015
-    label: Patch2Self (DIPY OLS) sigma=0.15
+    label: Patch2Self (exact OLS) sigma=0.15
     sigma: 0.15
     source:
       kind: nifti_fov01
-      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.15/backend_dipy_model_ols/denoised_patch2self.nii.gz
+      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.15/backend_exact_ols/denoised_patch2self.nii.gz
   - id: p2s_s020
-    label: Patch2Self (DIPY OLS) sigma=0.20
+    label: Patch2Self (exact OLS) sigma=0.20
     sigma: 0.20
     source:
       kind: nifti_fov01
-      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.2/backend_dipy_model_ols/denoised_patch2self.nii.gz
+      path: src/p2s/output/dbrain/bvalue_2500/noise_sigma_0.2/backend_exact_ols/denoised_patch2self.nii.gz

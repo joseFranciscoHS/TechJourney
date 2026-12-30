@@ -221,7 +221,7 @@ def validate(protocol_path: Path, manifest_path: Path):
                 errors.append(f"missing_ablation_job:noise_sigma_sensitivity:{jid}")
             else:
                 cmd = _command_text(jobs[jid])
-                for token in ("--backend dipy", f"--noise-sigma {sigma:.2f}"):
+                for token in ("--backend exact_ols", f"--noise-sigma {sigma:.2f}"):
                     if token not in cmd:
                         errors.append(f"{jid}:missing_token:{token}")
 
@@ -324,7 +324,7 @@ def validate(protocol_path: Path, manifest_path: Path):
                 errors.append(f"{jid}:missing_token:{token}")
 
     p2s_jobs = {
-        "p2s_dbrain_dipy_final": "dipy",
+        "p2s_dbrain_dipy_final": "exact_ols",
     }
     for jid, backend in p2s_jobs.items():
         if jid not in jobs:

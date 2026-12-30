@@ -1,0 +1,14 @@
+{
+  "mds2s_s010": {
+    "n_nonpositive": 628,
+    "roi_voxels": 506452,
+    "md_error_share": 0.03641502656726681,
+    "md_mae": 8.342840920052621e-05
+  },
+  "restormer_supervised_s010": {
+    "n_nonpositive": 28250,
+    "roi_voxels": 506452,
+    "md_error_share": 0.837136898485192,
+    "md_mae": 0.0002625520446850721
+  }
+}

@@ -40,8 +40,26 @@ DEFAULT_ARMS = (
 )
 TRIPLANAR_ARMS = "noisy,mppca,drcnet3d,restormer3d,restormer3d_large"
 PAPER_FIG_NAME = "stanford_fixel_glyphs.png"
+CONSOLIDATED_FIXEL_FIG = "stanford_fixels_consolidated.png"
 TRIPLANAR_PLANES = ((2, "xy"), (1, "xz"), (0, "yz"))
 CUBE_SIZE = 10
+# TODO: tech debt — 24-voxel display crop is a readability choice; frozen YAML boxes stay 10x10.
+DISPLAY_SIZE = 24
+ARM_LABELS = {
+    "noisy": "Noisy",
+    "mppca": "MP-PCA",
+    "p2s": "Patch2Self",
+    "drcnet3d": "DRCNet",
+    "restormer3d": "Restormer",
+    "restormer3d_large": "Restormer-large",
+    "res_cnn_2d": "Res-CNN-2D",
+    "restormer2d": "Restormer-2D",
+}
+REGION_LABELS = {
+    "callosal_crossing": "Callosal crossing",
+    "corona_radiata_crossing": "Corona radiata",
+    "gyral_blade": "Gyral blade",
+}
 
 
 def load_rois(yaml_path: str) -> List[Dict[str, Any]]:
@@ -70,6 +88,25 @@ def _centered_window(center: int, size: int, length: int) -> Tuple[int, int]:
         hi = length
         lo = hi - size
     return lo, hi
+
+
+def display_roi(
+    roi: Dict[str, Any],
+    vol_shape: Sequence[int],
+    size: int = DISPLAY_SIZE,
+) -> Dict[str, Any]:
+    """Widen a frozen 10x10 ROI to a readable display crop, same center."""
+    axis = int(roi["axis"])
+    other = _other_axes(axis)
+    (b0lo, b0hi), (b1lo, b1hi) = roi["bbox"]
+    c0 = (int(b0lo) + int(b0hi)) // 2
+    c1 = (int(b1lo) + int(b1hi)) // 2
+    out = dict(roi)
+    out["bbox"] = [
+        list(_centered_window(c0, size, int(vol_shape[other[0]]))),
+        list(_centered_window(c1, size, int(vol_shape[other[1]]))),
+    ]
+    return out
 
 
 def roi_to_cube(
@@ -220,7 +257,7 @@ def plot_glyph_panel(
     ax.set_yticks([])
     ax.set_aspect("equal")
     if title:
-        ax.set_title(title, fontsize=title_fontsize)
+        ax.set_title(title, fontsize=title_fontsize, rotation=35, ha="left", pad=2)
 
 
 def plot_locator_panel(
@@ -439,6 +476,81 @@ def plot_region_triplanar(
     fig.savefig(out_path, dpi=dpi, bbox_inches="tight")
     plt.close(fig)
     logging.info("Saved triplanar fixel figure: %s", out_path)
+    return out_path
+
+
+def plot_consolidated_fixels(
+    rois: Sequence[Dict[str, Any]],
+    arms: Sequence[str],
+    peaks_by_arm: Dict[str, Dict[str, np.ndarray]],
+    background_by_arm: Dict[str, np.ndarray],
+    locator_vol: np.ndarray,
+    out_path: str,
+    *,
+    locator_title: str = "Noisy FA",
+    wm_mask: Optional[np.ndarray] = None,
+    dpi: int = 250,
+) -> str:
+    """One paper figure: three ROIs, wider crops, readable names, peak-color legend."""
+    n_cols = 1 + len(arms)
+    fig = plt.figure(figsize=(10.8, 5.15))
+    gs = GridSpec(
+        len(rois),
+        n_cols,
+        figure=fig,
+        width_ratios=[1.35] + [1.0] * len(arms),
+        hspace=0.22,
+        wspace=0.08,
+    )
+    shape = locator_vol.shape[:3]
+    for r, roi in enumerate(rois):
+        shown = display_roi(roi, shape)
+        ax_loc = fig.add_subplot(gs[r, 0])
+        plot_locator_panel(
+            ax_loc,
+            full_slice(locator_vol, shown),
+            shown,
+            title=locator_title if r == 0 else None,
+            title_fontsize=11,
+        )
+        ax_loc.set_ylabel(
+            REGION_LABELS.get(str(roi.get("name")), str(roi.get("name"))),
+            fontsize=11,
+        )
+        for c, arm in enumerate(arms):
+            ax = fig.add_subplot(gs[r, 1 + c])
+            bg_2d = roi_slice(background_by_arm[arm], shown)
+            dirs_2d = roi_slice(peaks_by_arm[arm]["peak_dirs"], shown)
+            vals_2d = roi_slice(peaks_by_arm[arm]["peak_values"], shown)
+            mask_2d = roi_slice(wm_mask, shown) if wm_mask is not None else None
+            bg_2d, dirs_2d, vals_2d = apply_wm_to_panel(
+                bg_2d, dirs_2d, vals_2d, mask_2d
+            )
+            plot_glyph_panel(
+                ax,
+                bg_2d,
+                dirs_2d,
+                vals_2d,
+                axis=int(shown["axis"]),
+                title=ARM_LABELS.get(arm, arm) if r == 0 else None,
+                title_fontsize=10,
+                glyph_scale=0.52,
+                linewidth=1.3,
+            )
+    fig.text(
+        0.5,
+        0.01,
+        "Glyph color: red = first peak, cyan = second peak, yellow = third peak",
+        ha="center",
+        fontsize=11,
+    )
+    fig.subplots_adjust(
+        left=0.055, right=0.995, top=0.80, bottom=0.07, wspace=0.08, hspace=0.28
+    )
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    fig.savefig(out_path, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
+    logging.info("Saved consolidated fixel figure: %s", out_path)
     return out_path
 
 

@@ -13,7 +13,7 @@ def test_bash_syntax():
 
 def test_stages_present():
     text = SCRIPT.read_text()
-    for stage in ("preflight", "smoke", "infer", "retrain", "post"):
+    for stage in ("preflight", "smoke", "infer", "retrain", "seeds", "post"):
         assert stage in text
 
 

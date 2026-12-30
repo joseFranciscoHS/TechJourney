@@ -309,6 +309,27 @@ def test_csv_matches_raw_sources(tmp_path):
         assert row["gpu_name"] == (hardware.get("gpu_name") or "")
 
 
+def test_only_expected_rows_change():
+    import subprocess
+
+    old = subprocess.check_output(
+        ["git", "show", "00b6da7:DWMRI/experiments/tier0b_results/dbrain_v2_table.csv"],
+        cwd=ROOT.parent,
+        text=True,
+    )
+    old_rows = {row["id"]: row for row in csv.DictReader(old.splitlines())}
+    new_rows = _read_csv(TABLE)
+    changed = [
+        row_id
+        for row_id, row in new_rows.items()
+        if row_id in old_rows
+        and any(row[key] != old_rows[row_id][key] for key in row if key != "source")
+    ]
+    unexpected = [row_id for row_id in changed if not row_id.startswith("p2s_")]
+    assert unexpected == []
+    assert set(changed) <= {f"p2s_{tag}" for tag in ("s005", "s010", "s015", "s020")}
+
+
 def test_psnr_and_mse_agree():
     for row_id, row in _read_csv(TABLE).items():
         for suffix in ("", "_roi"):

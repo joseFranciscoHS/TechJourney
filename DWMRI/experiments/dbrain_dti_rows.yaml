@@ -45,14 +45,14 @@ rows:
       kind: run_metrics
       path: tmp/paper_final_k16_out/baselines/mppca/dbrain_sigma_100/dti_metrics.json
   - id: p2s_s010
-    label: Patch2Self (DIPY OLS)
+    label: Patch2Self (exact OLS)
     tables: [main_comparison]
     sigma: 0.10
     status: ready
     job: p2s_dbrain_dipy_final
     source:
       kind: run_metrics
-      path: src/p2s/metrics/dbrain/bvalue_2500/noise_sigma_0.1/backend_dipy_model_ols/dti_metrics.json
+      path: src/p2s/metrics/dbrain/bvalue_2500/noise_sigma_0.1/backend_exact_ols/dti_metrics.json
   - id: mds2s_s010
     label: MD-S2S (Conv2D)
     tables: [main_comparison]

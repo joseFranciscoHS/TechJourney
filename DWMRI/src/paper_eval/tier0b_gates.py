@@ -28,6 +28,7 @@ from paper_eval.dbrain_dti_rows import (
     load_inventory,
     load_reference,
 )
+from paper_eval.dbrain_image_rows import load_arm_dwi01, noisy_dwi01
 from paper_eval.dti_metrics import DTI_PROTOCOL_VERSION
 from paper_eval.tier0b_batch import (
     EXPECTED_PASSES,
@@ -40,7 +41,7 @@ from paper_eval.tier0b_batch import (
     load_manifest_jobs,
     mds2s_id,
 )
-from utils.eval_protocol import IMAGE_PROTOCOL_VERSION
+from utils.eval_protocol import IMAGE_PROTOCOL_VERSION, compute_roi_mask
 from utils.sequential_windows import is_stale_sequential
 
 ROI_VOXELS = 506452
@@ -150,7 +151,39 @@ def expected_passes(entry: dict) -> int:
 
 
 def _base_id(job_id: str) -> str:
-    return job_id.removesuffix("__smoke")
+    job_id = job_id.removesuffix("__smoke")
+    if "_seed" in job_id:
+        base, suffix = job_id.rsplit("_seed", 1)
+        if suffix.isdigit():
+            return base
+    return job_id
+
+
+def seed_from_job_id(job_id: str) -> int:
+    """Training seed encoded in ``{row}_seed{seed}``."""
+    base = _base_id(job_id)
+    suffix = job_id[len(base) :]
+    if not suffix.startswith("_seed") or not suffix[5:].isdigit():
+        raise ValueError(f"seed_job_id {job_id}")
+    return int(suffix[5:])
+
+
+def check_seed_settings(entry: dict, job_id: str) -> List[Check]:
+    """FAIL if a replicate moved the noise or inference seed, or kept 91021."""
+    checks: List[Check] = []
+    want = seed_from_job_id(job_id)
+    train_seed = (entry.get("train_config") or {}).get("seed")
+    if train_seed != want:
+        checks.append(Check(job_id, "train_seed", "FAIL", f"{train_seed} != {want}"))
+    infer_seed = (entry.get("inference_config") or {}).get("seed")
+    if infer_seed != NOISE_SEED:
+        checks.append(
+            Check(job_id, "inference_seed", "FAIL", f"{infer_seed} != {NOISE_SEED}")
+        )
+    variant = entry.get("variant_segment")
+    if variant != f"_var_seed{want}":
+        checks.append(Check(job_id, "variant_segment", "FAIL", str(variant)))
+    return checks
 
 
 def check_driver_jobs(state: dict, expected_ids: Sequence[str]) -> List[Check]:
@@ -303,6 +336,56 @@ def check_mds2s(out_root: Path, state: dict, sigma: float) -> List[Check]:
     return checks
 
 
+# TODO: tech debt — 3 dB direction threshold is empirical (known arms spread about 1 dB)
+DIRECTION_DROP_DB = 3.0
+LIGHTNING_L4_ROOT = Path("/teamspace/jobs/tier0b-l4-d13d/TechJourney/DWMRI/tmp/tier0b")
+MPPCA_SIGMA_DIR = {0.05: "050", 0.10: "100", 0.15: "150", 0.20: "200"}
+P2S_SIGMA_DIR = {0.05: "0.05", 0.10: "0.1", 0.15: "0.15", 0.20: "0.2"}
+TABLE_NAME = "dbrain_v2_table.csv"
+
+
+def check_directions(dwi01, gt01, roi, *, row, max_drop_db=DIRECTION_DROP_DB):
+    """Compare directions with each other; the DIPY copy scored 16.66 against 25.5 dB."""
+    checks = [
+        Check(row, "duplicate_volume", "FAIL", f"{g - 1}=={g}")
+        for g in range(1, dwi01.shape[-1])
+        if np.array_equal(dwi01[..., g], dwi01[..., g - 1])
+    ]
+    mse = [
+        np.mean(
+            (np.clip(dwi01[..., g][roi], 0, 1) - gt01[..., g][roi]) ** 2,
+            dtype=np.float64,
+        )
+        for g in range(dwi01.shape[-1])
+    ]
+    psnr = -10 * np.log10(mse)
+    checks += [
+        Check(row, "direction_outlier", "FAIL", f"{g}: {psnr[g]:.2f} dB")
+        for g in np.flatnonzero(psnr < np.median(psnr) - max_drop_db)
+    ]
+    detail = f"{psnr.min():.2f}..{psnr.max():.2f} dB"
+    return checks or [Check(row, "directions", "PASS", detail)]
+
+
+def nonpositive_share(dwi01, md_error, roi):
+    """Voxels whose tensor fit saw a DWI <= 0, and their share of the MD error."""
+    bad = (dwi01.min(axis=-1) <= 0) & roi
+    return int(bad.sum()), float(md_error[bad].sum() / md_error[roi].sum())
+
+
+def md_error_map(dwi01, ref):
+    """Absolute MD error versus the clean tensor fit, canonical protocol."""
+    from paper_eval.dti_metrics import assemble_canonical_dti_stack, compute_dti_maps
+
+    den_phys, gt_phys = assemble_canonical_dti_stack(
+        dwi01, ref.gt_full01, ref.norm_params, nb0=ref.nb0
+    )
+    take = int(ref.nb0) + int(dwi01.shape[-1])
+    den = compute_dti_maps(den_phys, ref.bvals[:take], ref.bvecs[:take])
+    gt = compute_dti_maps(gt_phys, ref.bvals[:take], ref.bvecs[:take])
+    return np.abs(den["md"] - gt["md"])
+
+
 def check_array(path: Path, ref, *, row: str) -> List[Check]:
     """FAIL if missing, wrong shape, non-finite, or b0 are not the clean GT."""
     if not path.is_file():
@@ -317,9 +400,13 @@ def check_array(path: Path, ref, *, row: str) -> List[Check]:
         checks.append(Check(row, "array_finite", "FAIL", "non-finite values"))
     if vol.shape == ref.gt_full01.shape and np.isfinite(vol).all():
         try:
-            array_dwi_native01(path, ref)
+            dwi01 = array_dwi_native01(path, ref)
         except ValueError as exc:
             checks.append(Check(row, "array_b0", "FAIL", str(exc)))
+        else:
+            gt01 = np.asarray(ref.gt_full01[..., ref.nb0 :])
+            roi = compute_roi_mask(gt01, ref.roi_threshold)
+            checks.extend(check_directions(dwi01, gt01, roi, row=row))
     if not checks:
         checks.append(Check(row, "array", "PASS", str(path)))
     del vol
@@ -519,6 +606,46 @@ def build_infer(root: Path, out: Path) -> dict:
     return _payload("infer", root, checks, registry=out / "infer" / "registry.jsonl")
 
 
+def build_seeds(root: Path, out: Path) -> dict:
+    """Gate the eight seed-replicate trainings: protocol, seeds, arrays, directions."""
+    checks: List[Check] = []
+    try:
+        emitted = _wave_jobs(root, "seeds")
+    except (OSError, ValueError, FileNotFoundError) as exc:
+        return _payload("seeds", root, [Check("seeds", "wave_build", "FAIL", str(exc))])
+    if len(emitted) != 8:
+        checks.append(Check("seeds", "job_count", "FAIL", str(len(emitted))))
+    state = _load_state(out / "seeds" / "driver_state.json")
+    checks.extend(check_driver_jobs(state, [job["id"] for job in emitted]))
+    registry = load_registry(out / "seeds" / "registry.jsonl")
+    rows = _rows_by_id(root)
+    inv = load_inventory(root / INVENTORY)
+    roi = int(inv["reference"]["roi_voxels"])
+    if roi != ROI_VOXELS:
+        checks.append(
+            Check("reference", "roi_constant", "FAIL", f"{roi} != {ROI_VOXELS}")
+        )
+    for job in emitted:
+        job_id = job["id"]
+        entry = registry.get(job_id)
+        if entry is None:
+            checks.append(Check(job_id, "registry", "FAIL", "missing registry line"))
+            continue
+        base = _base_id(job_id)
+        checks.extend(
+            check_hybrid_entry(
+                entry,
+                rows[base],
+                smoke=False,
+                inventory_ckpt=None,
+                roi_voxels=roi,
+            )
+        )
+        checks.extend(check_seed_settings(entry, job_id))
+        checks.extend(_array_checks(root, [array_path(out / "seeds", job_id)], job_id))
+    return _payload("seeds", root, checks, registry=out / "seeds" / "registry.jsonl")
+
+
 def build_retrain(root: Path, out: Path) -> dict:
     checks = _hybrid_checks_for_wave(root, out, "retrain", smoke=False)
     checks.extend(check_fingerprints(out / "retrain" / "retrain_root"))
@@ -704,6 +831,164 @@ def build_post(root: Path, out: Path) -> dict:
     return _payload("post", root, checks)
 
 
+def _sigma_leaf(sigma: float, table: dict) -> str:
+    for key, name in table.items():
+        if math.isclose(float(sigma), float(key)):
+            return name
+    raise KeyError(sigma)
+
+
+def _table_rows(root: Path) -> List[dict]:
+    path = root / "experiments" / "tier0b_results" / TABLE_NAME
+    return _read_csv(path)
+
+
+def _hybrid_array_candidates(root: Path, row_id: str) -> List[Path]:
+    name = f"denoised_{row_id}.npy"
+    return [
+        root / "tmp" / "tier0b" / "edge_arrays" / row_id / name,
+        root / "tmp" / "tier0b" / "infer" / "arrays" / row_id / name,
+        root / "tmp" / "tier0b" / "retrain" / "arrays" / row_id / name,
+        LIGHTNING_L4_ROOT / "infer" / "arrays" / row_id / name,
+        LIGHTNING_L4_ROOT / "retrain" / "arrays" / row_id / name,
+    ]
+
+
+def load_audit_dwi01(row_id: str, sigma: float, root: Path, ref, ref_cfg) -> np.ndarray:
+    """Normalized DWIs on the paper crop for one of the 45 table rows."""
+    if row_id.startswith("noisy_"):
+        return noisy_dwi01(
+            ref,
+            sigma,
+            seed=NOISE_SEED,
+            noise_type=str(ref_cfg.get("noise_type", "rician")),
+        )
+    if row_id.startswith("mppca_"):
+        leaf = _sigma_leaf(sigma, MPPCA_SIGMA_DIR)
+        path = (
+            root
+            / "tmp"
+            / "paper_final_k16_out"
+            / "baselines"
+            / "mppca"
+            / f"dbrain_sigma_{leaf}"
+            / "denoised_native.npy"
+        )
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        return np.ascontiguousarray(np.load(path), dtype=np.float32)
+    if row_id.startswith("p2s_"):
+        leaf = _sigma_leaf(sigma, P2S_SIGMA_DIR)
+        path = (
+            root
+            / "src"
+            / "p2s"
+            / "output"
+            / "dbrain"
+            / "bvalue_2500"
+            / f"noise_sigma_{leaf}"
+            / "backend_exact_ols"
+            / "denoised_patch2self.nii.gz"
+        )
+        row = {
+            "id": row_id,
+            "source": {"kind": "nifti_fov01", "path": str(path.relative_to(root))},
+        }
+        return load_arm_dwi01(row, ref, root)
+    if row_id.startswith("mds2s_"):
+        candidates = [
+            root / "tmp" / "tier0b" / "edge_arrays" / row_id / NATIVE_NPY,
+            root / "tmp" / "tier0b" / "infer" / "arrays" / row_id / NATIVE_NPY,
+            LIGHTNING_L4_ROOT / "infer" / "arrays" / row_id / NATIVE_NPY,
+        ]
+        path = next((item for item in candidates if item.is_file()), None)
+        if path is None:
+            raise FileNotFoundError(row_id)
+        return np.ascontiguousarray(np.load(path), dtype=np.float32)
+    path = next(
+        (item for item in _hybrid_array_candidates(root, row_id) if item.is_file()),
+        None,
+    )
+    if path is None:
+        raise FileNotFoundError(row_id)
+    return array_dwi_native01(path, ref)
+
+
+def build_directions(root: Path, out: Path) -> dict:
+    checks: List[Check] = []
+    inv = load_inventory(root / INVENTORY)
+    ref = load_reference(inv["reference"], root)
+    gt01 = np.asarray(ref.gt_full01[..., ref.nb0 :])
+    roi = compute_roi_mask(gt01, ref.roi_threshold)
+    rows_out = []
+    for record in _table_rows(root):
+        row_id = record["id"]
+        sigma = float(record["sigma"])
+        try:
+            dwi01 = load_audit_dwi01(row_id, sigma, root, ref, inv["reference"])
+        except (FileNotFoundError, ValueError) as exc:
+            item = Check(row_id, "array_missing", "FAIL", str(exc))
+            checks.append(item)
+            rows_out.append({"id": row_id, "level": "FAIL", "checks": [asdict(item)]})
+            continue
+        row_checks = check_directions(dwi01, gt01, roi, row=row_id)
+        checks.extend(row_checks)
+        level = "FAIL" if any(item.level == "FAIL" for item in row_checks) else "PASS"
+        rows_out.append(
+            {
+                "id": row_id,
+                "level": level,
+                "checks": [asdict(item) for item in row_checks],
+            }
+        )
+        del dwi01
+        gc.collect()
+    report = {
+        "n_rows": len(rows_out),
+        "n_fail": sum(item["level"] == "FAIL" for item in rows_out),
+        "rows": rows_out,
+    }
+    dest = out / "direction_audit.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return _payload("directions", root, checks, extra={"report": str(dest)})
+
+
+def build_mdshare(root: Path, out: Path) -> dict:
+    """MD error share of voxels with a native DWI <= 0, for MD-S2S and supervised Restormer."""
+    inv = load_inventory(root / INVENTORY)
+    ref = load_reference(inv["reference"], root)
+    gt01 = np.asarray(ref.gt_full01[..., ref.nb0 :])
+    roi = compute_roi_mask(gt01, ref.roi_threshold)
+    rows = {}
+    checks: List[Check] = []
+    for row_id, sigma in (("mds2s_s010", 0.10), ("restormer_supervised_s010", 0.10)):
+        try:
+            dwi01 = load_audit_dwi01(row_id, sigma, root, ref, inv["reference"])
+        except (FileNotFoundError, ValueError) as exc:
+            item = Check(row_id, "array_missing", "FAIL", str(exc))
+            checks.append(item)
+            rows[row_id] = {"level": "FAIL", "detail": str(exc)}
+            continue
+        md_error = md_error_map(dwi01, ref)
+        n_bad, share = nonpositive_share(dwi01, md_error, roi)
+        rows[row_id] = {
+            "n_nonpositive": n_bad,
+            "roi_voxels": int(roi.sum()),
+            "md_error_share": share,
+            "md_mae": float(md_error[roi].mean()),
+        }
+        checks.append(
+            Check(row_id, "md_share", "PASS", f"{n_bad} voxels, share={share:.4f}")
+        )
+        del dwi01, md_error
+        gc.collect()
+    dest = out / "md_nonpositive.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    return _payload("mdshare", root, checks, extra={"report": str(dest)})
+
+
 def _payload(
     stage: str,
     root: Path,
@@ -747,7 +1032,10 @@ def run_gate(stage: str, root: Path, out: Path) -> dict:
         "smoke": build_smoke,
         "infer": build_infer,
         "retrain": build_retrain,
+        "seeds": build_seeds,
         "post": build_post,
+        "directions": build_directions,
+        "mdshare": build_mdshare,
     }
     payload = builders[stage](root, out)
     dest = out / "gates" / f"{stage}.json"
@@ -762,7 +1050,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--stage",
         required=True,
-        choices=("status", "smoke", "infer", "retrain", "post"),
+        choices=(
+            "status",
+            "smoke",
+            "infer",
+            "retrain",
+            "seeds",
+            "post",
+            "directions",
+            "mdshare",
+        ),
     )
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--out", type=Path, default=Path("tmp/tier0b"))

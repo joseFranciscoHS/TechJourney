@@ -1,0 +1,162 @@
+{
+  "stage": "seeds",
+  "utc": "2026-12-30T03:46:00Z",
+  "git_head": "f748a9c43b4d3950b933be6e05a9490b4dfe9c76",
+  "checks": [
+    {
+      "row": "drcnet_seq_k16_seed91031",
+      "name": "driver_status",
+      "level": "PASS",
+      "detail": "succeeded"
+    },
+    {
+      "row": "drcnet_seq_k16_seed91041",
+      "name": "driver_status",
+      "level": "PASS",
+      "detail": "succeeded"
+    },
+    {
+      "row": "drcnet_rgs_k16_s010_seed91031",
+      "name": "driver_status",
+      "level": "PASS",
+      "detail": "succeeded"
+    },
+    {
+      "row": "drcnet_rgs_k16_s010_seed91041",
+      "name": "driver_status",
+      "level": "PASS",
+      "detail": "succeeded"
+    },
+    {
+      "row": "restormer_seq_k16_seed91031",
+      "name": "driver_status",
+      "level": "PASS",
+      "detail": "succeeded"
+    },
+    {
+      "row": "restormer_seq_k16_seed91041",
+      "name": "driver_status",
+      "level": "PASS",
+      "detail": "succeeded"
+    },
+    {
+      "row": "restormer_rgs_k16_s010_seed91031",
+      "name": "driver_status",
+      "level": "PASS",
+      "detail": "succeeded"
+    },
+    {
+      "row": "restormer_rgs_k16_s010_seed91041",
+      "name": "driver_status",
+      "level": "PASS",
+      "detail": "succeeded"
+    },
+    {
+      "row": "drcnet_seq_k16_seed91031",
+      "name": "hybrid",
+      "level": "PASS",
+      "detail": "ok"
+    },
+    {
+      "row": "drcnet_seq_k16_seed91031",
+      "name": "directions",
+      "level": "PASS",
+      "detail": "23.99..25.34 dB"
+    },
+    {
+      "row": "drcnet_seq_k16_seed91041",
+      "name": "hybrid",
+      "level": "PASS",
+      "detail": "ok"
+    },
+    {
+      "row": "drcnet_seq_k16_seed91041",
+      "name": "directions",
+      "level": "PASS",
+      "detail": "24.29..25.18 dB"
+    },
+    {
+      "row": "drcnet_rgs_k16_s010_seed91031",
+      "name": "hybrid",
+      "level": "PASS",
+      "detail": "ok"
+    },
+    {
+      "row": "drcnet_rgs_k16_s010_seed91031",
+      "name": "directions",
+      "level": "PASS",
+      "detail": "24.68..25.31 dB"
+    },
+    {
+      "row": "drcnet_rgs_k16_s010_seed91041",
+      "name": "hybrid",
+      "level": "PASS",
+      "detail": "ok"
+    },
+    {
+      "row": "drcnet_rgs_k16_s010_seed91041",
+      "name": "directions",
+      "level": "PASS",
+      "detail": "24.23..24.86 dB"
+    },
+    {
+      "row": "restormer_seq_k16_seed91031",
+      "name": "legacy_band",
+      "level": "WARN",
+      "detail": "25.66735104236976 vs 21.64"
+    },
+    {
+      "row": "restormer_seq_k16_seed91031",
+      "name": "directions",
+      "level": "PASS",
+      "detail": "25.25..26.08 dB"
+    },
+    {
+      "row": "restormer_seq_k16_seed91041",
+      "name": "legacy_band",
+      "level": "WARN",
+      "detail": "24.870024096788967 vs 21.64"
+    },
+    {
+      "row": "restormer_seq_k16_seed91041",
+      "name": "directions",
+      "level": "PASS",
+      "detail": "24.40..25.12 dB"
+    },
+    {
+      "row": "restormer_rgs_k16_s010_seed91031",
+      "name": "hybrid",
+      "level": "PASS",
+      "detail": "ok"
+    },
+    {
+      "row": "restormer_rgs_k16_s010_seed91031",
+      "name": "directions",
+      "level": "PASS",
+      "detail": "25.33..25.73 dB"
+    },
+    {
+      "row": "restormer_rgs_k16_s010_seed91041",
+      "name": "hybrid",
+      "level": "PASS",
+      "detail": "ok"
+    },
+    {
+      "row": "restormer_rgs_k16_s010_seed91041",
+      "name": "directions",
+      "level": "PASS",
+      "detail": "21.84..22.37 dB"
+    }
+  ],
+  "counts": {
+    "PASS": 22,
+    "WARN": 2,
+    "FAIL": 0
+  },
+  "gpu_hours": 24.00999236835374,
+  "failed_attempt_hours": 0.0,
+  "flagged_rows": [
+    "restormer_seq_k16_seed91031",
+    "restormer_seq_k16_seed91041"
+  ]
+}

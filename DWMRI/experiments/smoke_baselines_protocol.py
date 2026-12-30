@@ -89,14 +89,12 @@ def run(out_root: Path):
         )
         return out
 
-    den_dipy = denoise_dwi_patch2self(
+    den_exact = denoise_dwi_patch2self(
         noisy.astype(np.float32),
         bvals,
-        SimpleNamespace(
-            model="ols", shift_intensity=True, clip_negative_vals=False, b0_threshold=50
-        ),
+        SimpleNamespace(b0_threshold=50, max_cond=1e8),
     ).astype(np.float64)
-    p2s_dipy_out = _save_p2s("dipy", den_dipy)
+    p2s_exact_out = _save_p2s("exact_ols", den_exact)
 
     den_sk = denoise_dwi_sklearn_reference(
         noisy.astype(np.float32),
@@ -118,7 +116,7 @@ def run(out_root: Path):
         "status": "ok",
         "rows": len(rows),
         "csv": str(csv_out),
-        "outputs": [str(mppca_out), str(p2s_dipy_out), str(p2s_sk_out)],
+        "outputs": [str(mppca_out), str(p2s_exact_out), str(p2s_sk_out)],
     }
 
 

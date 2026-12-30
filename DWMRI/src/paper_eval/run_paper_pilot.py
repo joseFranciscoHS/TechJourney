@@ -282,7 +282,7 @@ def _phase_c_core_matrix(spec: PilotSpec) -> List[List[str]]:
         "--dataset",
         spec.dataset_primary,
         "--backend",
-        "dipy",
+        "exact_ols",
         "--seed",
         str(spec.seed),
         "--reproducible",

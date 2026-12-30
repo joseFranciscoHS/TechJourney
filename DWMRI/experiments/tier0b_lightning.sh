@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tier 0b part B on Lightning, one stage per call:
-#   STAGE=preflight|smoke|infer|retrain|post bash experiments/tier0b_lightning.sh
+#   STAGE=preflight|smoke|infer|retrain|seeds|post bash experiments/tier0b_lightning.sh
 # GPU studio for preflight/smoke/infer/retrain; switch the same studio to CPU for post.
 set -euo pipefail
 
@@ -8,7 +8,7 @@ ROOT="${ROOT:-/teamspace/studios/this_studio/TechJourney/DWMRI}"
 cd "$ROOT"
 source .venv/bin/activate
 
-STAGE="${STAGE:?set STAGE=preflight|smoke|infer|retrain|post}"
+STAGE="${STAGE:?set STAGE=preflight|smoke|infer|retrain|seeds|post}"
 OUT="${OUT:-tmp/tier0b}"
 ROWS="${ROWS:-}"
 mkdir -p "$OUT"
@@ -57,6 +57,11 @@ case "$STAGE" in
   retrain)
     require_cuda
     run_wave retrain --retry-failed
+    ;;
+  seeds)
+    require_cuda
+    run_wave seeds --retry-failed
+    python -m paper_eval.tier0b_gates --stage seeds --root . --out "$OUT"
     ;;
   post)
     python -m paper_eval.tier0b_batch --wave promote --data-root . --out-root "$OUT" \

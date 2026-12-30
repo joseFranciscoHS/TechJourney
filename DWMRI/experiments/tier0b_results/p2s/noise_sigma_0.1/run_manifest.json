@@ -11,7 +11,7 @@
   "config": {
     "dataset": "dbrain",
     "architecture": "patch2self",
-    "backend": "dipy",
+    "backend": "exact_ols",
     "b0_threshold": 50
   },
   "metrics_policy": {
