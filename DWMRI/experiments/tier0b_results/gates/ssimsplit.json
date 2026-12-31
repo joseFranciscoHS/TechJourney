@@ -1,7 +1,7 @@
 {
   "stage": "ssimsplit",
-  "utc": "2026-12-31T17:08:08Z",
-  "git_head": "a0dca8a2c031fdc997a98d7e664815e94185ec85",
+  "utc": "2026-12-31T18:30:01Z",
+  "git_head": "669164146d937c3215b6a39be69defeeae894917",
   "checks": [
     {
       "row": "drcnet_rgs_k16_s010",
@@ -74,10 +74,34 @@
       "name": "ssim_roi_matches",
       "level": "PASS",
       "detail": "2.98e-08"
+    },
+    {
+      "row": "plain_cnn_2d_k16",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
+    },
+    {
+      "row": "res_cnn_2d_k16",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
+    },
+    {
+      "row": "restormer_2d_k16",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "0.00e+00"
+    },
+    {
+      "row": "restormer3d_large_k16",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
     }
   ],
   "counts": {
-    "PASS": 12,
+    "PASS": 16,
     "WARN": 0,
     "FAIL": 0
   },

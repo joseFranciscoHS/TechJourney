@@ -67,7 +67,7 @@ def test_t0c_is_closed():
 
 def test_tier1_batches_are_well_formed():
     batches = _tier1_batches(LEDGER.read_text())
-    assert list(batches) == list("abcdefghijklmno")
+    assert list(batches) == list("abcdefghijklmnop")
     for letter, (_, body) in batches.items():
         for field in BATCH_FIELDS:
             assert field in body, (letter, field)
@@ -125,6 +125,17 @@ def test_1c_links_its_reports():
         assert "máscara" in body
         assert (RESULTS / "intensity_bias.json").is_file()
         assert (RESULTS / "ssim_mask_split.json").is_file()
+
+
+def test_1p_links_its_report():
+    text = LEDGER.read_text()
+    state, body = _tier1_batches(text)["p"]
+    if state == "x":
+        assert "ssim_mask_split.json" in body
+        assert "tier_1p_ssim_2d_3d" in body
+        assert (RESULTS / "ssim_mask_split.json").is_file()
+        plan = ROOT / ".cursor" / "plans" / "tier_1p_ssim_2d_3d_10b5f79d.plan.md"
+        assert plan.is_file()
 
 
 def test_evaluation4_matches_sources():

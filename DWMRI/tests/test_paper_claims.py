@@ -12,8 +12,16 @@ from paper_eval.paper_claims import (
     load_run_report,
     load_seed_runs,
     render_claims,
+    run_pairs,
 )
-from paper_eval.paper_tables import MAIN_IDS, SIGMA_METHODS, SIGMAS, TEX, load_table
+from paper_eval.paper_tables import (
+    MAIN_IDS,
+    SIGMA_METHODS,
+    SIGMAS,
+    TEX,
+    load_table,
+    with_in_mask,
+)
 
 CROP_VOXELS = 128 * 128 * 96
 # TODO: tech debt — lexical guard; paraphrased claims need a manual read
@@ -554,6 +562,41 @@ def test_run_facts():
     assert _resolve_run(["run_max", "bias", *rgs], report) == "+0.0653"
 
 
+def test_run_gap():
+    table = load_table()
+    report = load_run_report(table)
+    rest_rgs = [
+        row_id
+        for row_id, row in report["rows"].items()
+        if row.get("backbone") == "Restormer" and row.get("sampling") == "rgs"
+    ]
+    assert (
+        _resolve_run(
+            ["run_gap", "ssim_in_mask", "restormer_2d_k16", "restormer_rgs_k16_s010"],
+            report,
+        )
+        == "0.0002"
+    )
+    assert (
+        _resolve_run(
+            [
+                "run_gap",
+                "ssim_in_mask",
+                "restormer3d_large_k16",
+                "restormer_rgs_k16_s010",
+            ],
+            report,
+        )
+        == "0.0048"
+    )
+    assert _resolve_run(["run_gap", "ssim_in_mask", *rest_rgs], report) == "0.0080"
+    with pytest.raises(ValueError, match="run_gap_needs_two_rows"):
+        _resolve_run(["run_gap", "ssim_in_mask", "restormer_2d_k16"], report)
+    assert len([row for row in report["rows"].values() if "sampling" in row]) == 12
+    assert len(run_pairs(report["rows"])) == 6
+    assert with_in_mask(table)["restormer_2d_k16"]["ssim_in_mask"]
+
+
 def sentences(tex):
     return re.split(r"(?<=\.)\s+(?=[A-Z\\])", re.sub(r"\s+", " ", tex))
 
@@ -601,6 +644,34 @@ def test_ssim_wins_state_both_scopes():
         assert phrase in hits[0]
 
 
+def test_ssim_text_follows_the_rule():
+    """Rule fixed before measuring: no in-mask win, no SSIM-ROI claim up front."""
+    rows = with_in_mask(load_table())
+    slice_wise, volumetric = (
+        Decimal(rows[key]["ssim_in_mask"])
+        for key in ("restormer_2d_k16", "restormer_rgs_k16_s010")
+    )
+    assert slice_wise <= volumetric
+    tex = TEX.read_text()
+    abstract = tex.split(r"\begin{abstract}")[1].split(r"\end{abstract}")[0]
+    closing = tex.split(r"\section{Discussion}", 1)[1]
+    assert "SSIM-ROI" not in abstract
+    assert "SSIM-ROI" not in closing
+    assert "ROI image fidelity" not in closing
+
+
+def test_architecture_ssim_states_both_scopes():
+    body = _section_body(
+        TEX.read_text(),
+        r"\subsection{Backbone Capacity and Spatial Dimensionality}",
+    )
+    assert "best image-domain scores" not in body
+    hits = [p for p in body.split("\n\n") if "0.4914 versus 0.4904" in p]
+    assert len(hits) == 1
+    for phrase in ("0.9237 versus 0.9239", "inside the evaluation mask", "background"):
+        assert phrase in hits[0]
+
+
 def test_bias_text_separates_floor_and_excess():
     tex = TEX.read_text()
     methods = tex.split(r"\section{Experimental Results}", 1)[0]
@@ -622,5 +693,5 @@ def test_pdf_is_current():
         [gs, "-q", "-sDEVICE=txtwrite", "-o", "-", str(pdf)],
         stderr=subprocess.DEVNULL,
     ).decode("utf-8", "replace")
-    for token in ("91041", "1.47", "3.62", "0.0653", "0.0233"):
+    for token in ("91041", "1.47", "3.62", "0.0653", "0.0233", "0.9237", "0.9287"):
         assert token in text, token

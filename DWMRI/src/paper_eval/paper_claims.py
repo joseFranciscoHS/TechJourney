@@ -10,20 +10,22 @@ import yaml
 
 from paper_eval.paper_tables import (
     BACKBONES,
+    DIMENSIONS,
     FORMATS,
     KS,
     MAXIMIZE,
     RESULTS,
     ROOT,
+    SSIM_REPORT,
     fmt,
     rgs_id,
+    with_in_mask,
 )
 
 CLAIMS = ROOT / "experiments" / "paper_claims_v2.yaml"
 SEED_CSV = RESULTS / "seed_replicates.csv"
 SEED_REGISTRY = RESULTS / "seed_registry.jsonl"
 BIAS_REPORT = RESULTS / "intensity_bias.json"
-SSIM_REPORT = RESULTS / "ssim_mask_split.json"
 PRIMARY_SEED = "91021"  # training seed of every row in dbrain_v2_table.csv
 COUNT_WORDS = ("zero", "one", "two", "three", "four", "five", "six")
 SEED_OPS = {
@@ -52,6 +54,7 @@ RUN_OPS = {
     "lost_pairs",
     "lost_bias_pct",
     "outside_mask_pct",
+    "run_gap",
 }
 
 
@@ -109,6 +112,12 @@ def load_run_report(table, bias=BIAS_REPORT, ssim=SSIM_REPORT):
         if row["ssim_roi"] != rows[row_id]["ssim_roi"]:
             raise ValueError(f"run_ssim_mismatch {row_id}")
         rows[row_id]["ssim_in_mask"] = row["ssim_in_mask"]
+    arms = with_in_mask(table, ssim)
+    for row_id, *_ in DIMENSIONS:
+        inside = Decimal(arms[row_id]["ssim_in_mask"])
+        row = rows.setdefault(row_id, {"id": row_id, "ssim_in_mask": inside})
+        if row["ssim_in_mask"] != inside:
+            raise ValueError(f"architecture_run_mismatch {row_id}")
     return {"rows": rows, "outside_pct": docs[1]["outside_mask_pct"]}
 
 
@@ -149,6 +158,11 @@ def _resolve_run(spec, report):
     rows = report["rows"]
     if operation == "outside_mask_pct":
         return fmt(report["outside_pct"], 0)
+    if operation == "run_gap":  # unsigned: the prose states the direction
+        if len(ids) < 2:
+            raise ValueError("run_gap_needs_two_rows")
+        values = [rows[row_id][metric] for row_id in ids]
+        return _format_run(metric, max(values) - min(values))
     if operation == "run_value":
         (row_id,) = ids
         return _format_run(metric, rows[row_id][metric])

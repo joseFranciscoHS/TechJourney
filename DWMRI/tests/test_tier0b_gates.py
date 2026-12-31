@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from paper_eval.dbrain_dti_rows import Reference, load_inventory, load_reference
+from paper_eval.paper_tables import DIMENSIONS
 from paper_eval.tier0b_batch import EXPECTED_PASSES, NOISE_SEED, REPLICATE_SEEDS
 from paper_eval.tier0b_gates import (
     BIAS_ARMS,
@@ -670,7 +671,11 @@ def test_ssimsplit_stage_flags_a_wrong_array(tmp_path, monkeypatch):
         nb0 = 2
         roi_threshold = 0.02
 
-    table_ids = [base for _, _, base in BIAS_ARMS]
+    table_ids = list(
+        dict.fromkeys(
+            [base for _, _, base in BIAS_ARMS] + [key for key, *_ in DIMENSIONS]
+        )
+    )
     table_rows = [
         {
             "id": row_id,
@@ -707,9 +712,14 @@ def test_ssimsplit_stage_flags_a_wrong_array(tmp_path, monkeypatch):
     failed = [item for item in payload["checks"] if item["level"] == "FAIL"]
     assert [item["row"] for item in failed] == ["drcnet_rgs_k16_s010"]
     assert payload["counts"]["FAIL"] == 1
-    assert payload["counts"]["PASS"] == 11
+    assert payload["counts"]["PASS"] == 15
+    checked = [item["row"] for item in payload["checks"]]
+    assert len(checked) == len(set(checked))
     report = json.loads((tmp_path / "ssim_mask_split.json").read_text(encoding="utf-8"))
     assert len(report["runs"]) == 12
+    assert [row["id"] for row in report["architectures"]] == [
+        key for key, *_ in DIMENSIONS
+    ]
 
 
 MEASURED_SSIM_GAINS = {  # read-only run of 2026-12-31: crop, then in-mask
@@ -767,6 +777,48 @@ def test_versioned_ssim_split():
     assert crop_wins == 6
     assert mask_wins == 5
     assert lost == [("Restormer", 91041)]
+
+
+MEASURED_IN_MASK = {  # read-only run of 2026-12-31
+    "drcnet_rgs_k16_s010": 0.9180,
+    "plain_cnn_2d_k16": 0.8913,
+    "res_cnn_2d_k16": 0.9092,
+    "restormer_2d_k16": 0.9237,
+    "restormer_rgs_k16_s010": 0.9239,
+    "restormer3d_large_k16": 0.9287,
+}
+
+
+def test_versioned_architecture_split():
+    path = ROOT / "experiments" / "tier0b_results" / "ssim_mask_split.json"
+    if not path.is_file():
+        raise AssertionError("ssim_mask_split.json is missing")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if "architectures" not in report:
+        raise AssertionError("architectures is missing")
+    table = {
+        row["id"]: row
+        for row in csv.DictReader(
+            (ROOT / "experiments" / "tier0b_results" / "dbrain_v2_table.csv").open(
+                encoding="utf-8"
+            )
+        )
+    }
+    rows = report["architectures"]
+    assert [row["id"] for row in rows] == [key for key, *_ in DIMENSIONS]
+    by_id = {row["id"]: row for row in rows}
+    for row_id, want in MEASURED_IN_MASK.items():
+        got = by_id[row_id]
+        assert got["ssim_roi"] == pytest.approx(
+            float(table[row_id]["ssim_roi"]), abs=1e-12
+        )
+        assert got["ssim_in_mask"] == pytest.approx(want, abs=1e-4)
+    rest2d = by_id["restormer_2d_k16"]
+    rest3d = by_id["restormer_rgs_k16_s010"]
+    large = by_id["restormer3d_large_k16"]
+    assert rest2d["ssim_roi"] > rest3d["ssim_roi"]
+    assert rest2d["ssim_in_mask"] <= rest3d["ssim_in_mask"]
+    assert large["ssim_in_mask"] == max(row["ssim_in_mask"] for row in rows)
 
 
 @pytest.mark.skipif(

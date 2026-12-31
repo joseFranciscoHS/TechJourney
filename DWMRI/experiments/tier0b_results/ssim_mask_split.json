@@ -137,5 +137,61 @@
       "n_in_mask": 505364,
       "n_out_mask": 592636
     }
+  ],
+  "architectures": [
+    {
+      "model": "DRCNet3D",
+      "id": "drcnet_rgs_k16_s010",
+      "ssim_roi": 0.486118882894516,
+      "ssim_in_mask": 0.9179584383964539,
+      "ssim_out_mask": 0.11787231266498566,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "model": "Plain-CNN-2D",
+      "id": "plain_cnn_2d_k16",
+      "ssim_roi": 0.47622519731521606,
+      "ssim_in_mask": 0.891291081905365,
+      "ssim_out_mask": 0.12228213995695114,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "model": "Res-CNN-2D",
+      "id": "res_cnn_2d_k16",
+      "ssim_roi": 0.4833940267562866,
+      "ssim_in_mask": 0.9092311263084412,
+      "ssim_out_mask": 0.12026587873697281,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "model": "Restormer-2D",
+      "id": "restormer_2d_k16",
+      "ssim_roi": 0.491434246301651,
+      "ssim_in_mask": 0.9237475395202637,
+      "ssim_out_mask": 0.12278376519680023,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "model": "Restormer3D",
+      "id": "restormer_rgs_k16_s010",
+      "ssim_roi": 0.4904156029224396,
+      "ssim_in_mask": 0.9239312410354614,
+      "ssim_out_mask": 0.12073979526758194,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "model": "Restormer3D (large)",
+      "id": "restormer3d_large_k16",
+      "ssim_roi": 0.4908231794834137,
+      "ssim_in_mask": 0.9287383556365967,
+      "ssim_out_mask": 0.11739572137594223,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    }
   ]
 }

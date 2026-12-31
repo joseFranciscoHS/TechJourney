@@ -31,6 +31,7 @@ from paper_eval.dbrain_dti_rows import (
 )
 from paper_eval.dbrain_image_rows import load_arm_dwi01, noisy_dwi01
 from paper_eval.dti_metrics import DTI_PROTOCOL_VERSION
+from paper_eval.paper_tables import DIMENSIONS  # rows of tab:3d_vs_2d
 from paper_eval.tier0b_batch import (
     EXPECTED_PASSES,
     INVENTORY,
@@ -1106,7 +1107,7 @@ def build_bias(root: Path, out: Path) -> dict:
 
 
 def build_ssimsplit(root: Path, out: Path) -> dict:
-    """Split published SSIM-ROI into in-mask and out-of-mask means for the 12 seed runs.
+    """Split published SSIM-ROI for the 12 seed runs and the 6 architecture rows.
 
     Missing arrays raise FileNotFoundError and leave no partial report.
     """
@@ -1119,11 +1120,14 @@ def build_ssimsplit(root: Path, out: Path) -> dict:
         root / "experiments" / "tier0b_results" / "seed_registry.jsonl"
     )
     checks: List[Check] = []
+    measured: Dict[str, dict] = {}
     x0, x1, y0, y1, z0, z1 = _bbox_3d(roi)
     crop_mask = roi[x0:x1, y0:y1, z0:z1]
     outside_mask_pct = float(100.0 * (~crop_mask).mean())
 
     def measure(row_id: str) -> dict:
+        if row_id in measured:  # two architecture rows are also seed runs
+            return measured[row_id]
         dwi01 = load_audit_dwi01(row_id, BIAS_SIGMA, root, ref, inv["reference"])
         got = ssim_mask_split(dwi01, gt01, roi)
         want = published_metrics(row_id, table, registry)
@@ -1132,7 +1136,7 @@ def build_ssimsplit(root: Path, out: Path) -> dict:
         checks.append(Check(row_id, "ssim_roi_matches", level, f"{gap:.2e}"))
         del dwi01
         gc.collect()
-        return {
+        measured[row_id] = {
             "id": row_id,
             "ssim_roi": want["ssim_roi"],  # published value wins
             "ssim_in_mask": got["ssim_in_mask"],
@@ -1140,6 +1144,7 @@ def build_ssimsplit(root: Path, out: Path) -> dict:
             "n_in_mask": got["n_in_mask"],
             "n_out_mask": got["n_out_mask"],
         }
+        return measured[row_id]
 
     runs = [
         {
@@ -1150,6 +1155,9 @@ def build_ssimsplit(root: Path, out: Path) -> dict:
         }
         for backbone, sampling, seed, row_id in seed_run_ids()
     ]
+    architectures = [
+        {"model": name, **measure(row_id)} for row_id, name, _ in DIMENSIONS
+    ]
     report = {
         "definition": SSIM_SPLIT_DEFINITION,
         "sigma": BIAS_SIGMA,
@@ -1157,6 +1165,7 @@ def build_ssimsplit(root: Path, out: Path) -> dict:
         "roi_voxels": int(roi.sum()),
         "outside_mask_pct": outside_mask_pct,
         "runs": runs,
+        "architectures": architectures,
     }
     dest = out / "ssim_mask_split.json"
     dest.parent.mkdir(parents=True, exist_ok=True)

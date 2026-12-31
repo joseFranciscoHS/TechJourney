@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2023.2.1)  31 DEC 2026 11:11
+This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) (preloaded format=pdflatex 2023.2.1)  31 DEC 2026 12:32
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -935,87 +935,87 @@ g)
 Package pdftex.def Info: figures/paperbanana-rgs_vs_sequential_schematic.png  u
 sed on input line 462.
 (pdftex.def)             Requested size: 332.4567pt x 208.43295pt.
- [29 <./figures/paperbanana-rgs_vs_sequential_schematic.png>]
-<figures/k_sweep_two_panel.png, id=431, 656.6934pt x 252.2223pt>
+ [29] [30 <./figures/paperbanana-rgs_vs_sequential_schematic.png>]
+<figures/k_sweep_two_panel.png, id=435, 656.6934pt x 252.2223pt>
 File: figures/k_sweep_two_panel.png Graphic file (type png)
 <use figures/k_sweep_two_panel.png>
 Package pdftex.def Info: figures/k_sweep_two_panel.png  used on input line 530.
 
 (pdftex.def)             Requested size: 358.79929pt x 137.80672pt.
- [30 <./figures/k_sweep_two_panel.png>] [31]
-<figures/accuracy_cost_pareto.png, id=447, 525.6438pt x 316.7835pt>
+ [31] [32 <./figures/k_sweep_two_panel.png>]
+<figures/accuracy_cost_pareto.png, id=451, 525.6438pt x 316.7835pt>
 File: figures/accuracy_cost_pareto.png Graphic file (type png)
 <use figures/accuracy_cost_pareto.png>
 Package pdftex.def Info: figures/accuracy_cost_pareto.png  used on input line 5
-57.
+59.
 (pdftex.def)             Requested size: 304.19952pt x 183.33334pt.
- [32] [33 <./figures/accuracy_cost_pareto.png>]
-<figures/sigma_robustness_two_panel.png, id=463, 656.2116pt x 252.7041pt>
+ [33] [34 <./figures/accuracy_cost_pareto.png>]
+<figures/sigma_robustness_two_panel.png, id=467, 656.2116pt x 252.7041pt>
 File: figures/sigma_robustness_two_panel.png Graphic file (type png)
 <use figures/sigma_robustness_two_panel.png>
 Package pdftex.def Info: figures/sigma_robustness_two_panel.png  used on input 
-line 622.
+line 624.
 (pdftex.def)             Requested size: 358.79929pt x 138.17407pt.
- [34] [35 <./figures/sigma_robustness_two_panel.png>]
-Underfull \hbox (badness 1048) in paragraph at lines 634--635
+ [35] [36 <./figures/sigma_robustness_two_panel.png>]
+Underfull \hbox (badness 1048) in paragraph at lines 636--637
 []\OT1/cmr/m/n/12 We in-stead use Feature-wise Lin-ear Mod-u-la-tion (FiLM) [[]
 ] as a
  []
 
-[36] [37] [38] [39]
-<figures/dbrain_qualitative_main.png, id=513, 534.798pt x 346.896pt>
+[37] [38] [39] [40]
+<figures/dbrain_qualitative_main.png, id=517, 534.798pt x 346.896pt>
 File: figures/dbrain_qualitative_main.png Graphic file (type png)
 <use figures/dbrain_qualitative_main.png>
 Package pdftex.def Info: figures/dbrain_qualitative_main.png  used on input lin
-e 758.
+e 760.
 (pdftex.def)             Requested size: 370.49881pt x 240.32715pt.
- [40]
-<figures/dbrain_fa_md_preservation.png, id=522, 534.798pt x 346.896pt>
+ [41]
+<figures/dbrain_fa_md_preservation.png, id=526, 534.798pt x 346.896pt>
 File: figures/dbrain_fa_md_preservation.png Graphic file (type png)
 <use figures/dbrain_fa_md_preservation.png>
 Package pdftex.def Info: figures/dbrain_fa_md_preservation.png  used on input l
-ine 765.
+ine 767.
 (pdftex.def)             Requested size: 370.49881pt x 240.32715pt.
- [41 <./figures/dbrain_qualitative_main.png>]
-<figures/dbrain_per_gradient_psnr.png, id=530, 549.252pt x 260.172pt>
+ [42 <./figures/dbrain_qualitative_main.png>]
+<figures/dbrain_per_gradient_psnr.png, id=534, 549.252pt x 260.172pt>
 File: figures/dbrain_per_gradient_psnr.png Graphic file (type png)
 <use figures/dbrain_per_gradient_psnr.png>
 Package pdftex.def Info: figures/dbrain_per_gradient_psnr.png  used on input li
-ne 772.
+ne 774.
 (pdftex.def)             Requested size: 280.80048pt x 133.0075pt.
- [42 <./figures/dbrain_fa_md_preservation.png> <./figures/dbrain_per_gradient_p
+ [43 <./figures/dbrain_fa_md_preservation.png> <./figures/dbrain_per_gradient_p
 snr.png>]
-[43]
-<figures/stanford_stage1_dwi_fa_md.png, id=545, 531.6663pt x 380.8629pt>
+[44]
+<figures/stanford_stage1_dwi_fa_md.png, id=549, 531.6663pt x 380.8629pt>
 File: figures/stanford_stage1_dwi_fa_md.png Graphic file (type png)
 <use figures/stanford_stage1_dwi_fa_md.png>
 Package pdftex.def Info: figures/stanford_stage1_dwi_fa_md.png  used on input l
-ine 786.
+ine 788.
 (pdftex.def)             Requested size: 370.49881pt x 265.41084pt.
-<figures/stanford_2d_vs_3d_coherence.png, id=546, 513.117pt x 416.2752pt>
+<figures/stanford_2d_vs_3d_coherence.png, id=550, 513.117pt x 416.2752pt>
 File: figures/stanford_2d_vs_3d_coherence.png Graphic file (type png)
 <use figures/stanford_2d_vs_3d_coherence.png>
 Package pdftex.def Info: figures/stanford_2d_vs_3d_coherence.png  used on input
- line 793.
+ line 795.
 (pdftex.def)             Requested size: 358.79929pt x 291.09212pt.
- [44 <./figures/stanford_stage1_dwi_fa_md.png>] [45 <./figures/stanford_2d_vs_3
+ [45 <./figures/stanford_stage1_dwi_fa_md.png>] [46 <./figures/stanford_2d_vs_3
 d_coherence.png>]
-<figures/stanford_fixels_consolidated.png, id=562, 788.03207pt x 361.92816pt>
+<figures/stanford_fixels_consolidated.png, id=566, 788.03207pt x 361.92816pt>
 File: figures/stanford_fixels_consolidated.png Graphic file (type png)
 <use figures/stanford_fixels_consolidated.png>
 Package pdftex.def Info: figures/stanford_fixels_consolidated.png  used on inpu
-t line 830.
+t line 832.
 (pdftex.def)             Requested size: 390.0pt x 179.1246pt.
- [46]
-<figures/stanford_dwi_consolidated.png, id=570, 788.03207pt x 328.97304pt>
+ [47]
+<figures/stanford_dwi_consolidated.png, id=574, 788.03207pt x 328.97304pt>
 File: figures/stanford_dwi_consolidated.png Graphic file (type png)
 <use figures/stanford_dwi_consolidated.png>
 Package pdftex.def Info: figures/stanford_dwi_consolidated.png  used on input l
-ine 839.
+ine 841.
 (pdftex.def)             Requested size: 390.0pt x 162.81454pt.
- [47 <./figures/stanford_fixels_consolidated.png>]
-[48 <./figures/stanford_dwi_consolidated.png>] [49]
-(./Sepulveda_dwmri_restormer.bbl [50]
+ [48 <./figures/stanford_fixels_consolidated.png>]
+[49 <./figures/stanford_dwi_consolidated.png>] [50]
+(./Sepulveda_dwmri_restormer.bbl [51]
 Underfull \hbox (badness 10000) in paragraph at lines 50--56
 \OT1/cmr/m/n/12 URL []$\OT1/cmtt/m/n/12 https : / / openaccess . thecvf . com /
  content / CVPR2024 / html /
@@ -1027,19 +1027,19 @@ Underfull \hbox (badness 10000) in paragraph at lines 50--56
 Coresets _
  []
 
-[51]) [52] (./Sepulveda_dwmri_restormer.aux)
+[52]) [53] (./Sepulveda_dwmri_restormer.aux)
 Package rerunfilecheck Info: File `Sepulveda_dwmri_restormer.out' has not chang
 ed.
 (rerunfilecheck)             Checksum: 6C91B8F7F99DFE22B91D6F4E433AA588;5578.
  ) 
 Here is how much of TeX's memory you used:
- 26673 strings out of 478268
- 541312 string characters out of 5846348
- 795926 words of memory out of 5000000
+ 26674 strings out of 478268
+ 541319 string characters out of 5846348
+ 795006 words of memory out of 5000000
  44280 multiletter control sequences out of 15000+600000
  480736 words of font info for 72 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 84i,18n,89p,1812b,937s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 84i,18n,89p,1787b,937s stack positions out of 10000i,1000n,20000p,200000b,200000s
 {/usr/local/texlive/2022/texmf-dist/fonts/enc/dvips/cm-super/cm-super-ts1.enc
 }</usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb>
 </usr/local/texlive/2022/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx12.pfb><
@@ -1068,10 +1068,10 @@ onts/type1/public/amsfonts/cm/cmtt12.pfb></usr/local/texlive/2022/texmf-dist/fo
 nts/type1/public/amsfonts/symbols/msam10.pfb></usr/local/texlive/2022/texmf-dis
 t/fonts/type1/public/amsfonts/symbols/msbm10.pfb></usr/local/texlive/2022/texmf
 -dist/fonts/type1/public/cm-super/sfrm1200.pfb>
-Output written on Sepulveda_dwmri_restormer.pdf (52 pages, 6539378 bytes).
+Output written on Sepulveda_dwmri_restormer.pdf (53 pages, 6540080 bytes).
 PDF statistics:
- 772 PDF objects out of 1000 (max. 8388607)
- 612 compressed objects within 7 object streams
- 161 named destinations out of 1000 (max. 500000)
+ 776 PDF objects out of 1000 (max. 8388607)
+ 615 compressed objects within 7 object streams
+ 162 named destinations out of 1000 (max. 500000)
  346 words of extra memory for PDF output out of 10000 (max. 10000000)
 

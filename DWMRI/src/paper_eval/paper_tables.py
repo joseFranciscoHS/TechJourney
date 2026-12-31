@@ -2,12 +2,14 @@
 
 import argparse
 import csv
+import json
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "experiments" / "tier0b_results"
 TABLE = RESULTS / "dbrain_v2_table.csv"
+SSIM_REPORT = RESULTS / "ssim_mask_split.json"
 TEX = ROOT / "paper" / "Sepulveda_dwmri_restormer.tex"
 SIGMAS = ("0.05", "0.10", "0.15", "0.20")
 KS = (5, 10, 16, 24, 30)
@@ -35,13 +37,14 @@ FORMATS = {
     "mse": (5, 1),
     "psnr_roi": (2, 1),
     "ssim_roi": (4, 1),
+    "ssim_in_mask": (4, 1),
     "mse_roi": (5, 1),
     "fa_mae": (4, 1),
     "md_mae_mm2_s": (2, 100000),
     "n_params": (3, Decimal("0.000001")),
     "sec_per_volume": (1, 1),
 }
-MAXIMIZE = {"psnr", "psnr_roi", "ssim", "ssim_roi"}
+MAXIMIZE = {"psnr", "psnr_roi", "ssim", "ssim_roi", "ssim_in_mask"}
 RULE = r"      \midrule" + "\n"
 
 
@@ -62,6 +65,23 @@ def fmt(value, digits, scale=1):
 
 def rgs_id(name, k):
     return f"{name.lower()}_rgs_k{k}" + ("_s010" if k == 16 else "")
+
+
+def with_in_mask(table, path=SSIM_REPORT):
+    """Copy of the table with in-mask SSIM on the rows of tab:3d_vs_2d."""
+    doc = json.loads(path.read_text(encoding="utf-8"), parse_float=str)
+    split = {row["id"]: row for row in doc["architectures"]}
+    if split.keys() != {key for key, *_ in DIMENSIONS}:
+        raise ValueError(f"architecture_ids_mismatch {sorted(split)}")
+    merged = dict(table)
+    for row_id, row in split.items():
+        source = table[row_id]
+        if float(row["ssim_roi"]) != float(source["ssim_roi"]):
+            raise ValueError(f"architecture_ssim_mismatch {row_id}")
+        if doc["roi_voxels"] != int(source["roi_voxels"]):
+            raise ValueError(f"architecture_roi_mismatch {row_id}")
+        merged[row_id] = {**source, "ssim_in_mask": row["ssim_in_mask"]}
+    return merged
 
 
 def display(row, metric):
@@ -181,9 +201,11 @@ def sampling_rows(table):
 
 
 def dimensionality_rows(table):
+    table = with_in_mask(table)
     metrics = (
         "psnr_roi",
         "ssim_roi",
+        "ssim_in_mask",
         "fa_mae",
         "md_mae_mm2_s",
         "n_params",
