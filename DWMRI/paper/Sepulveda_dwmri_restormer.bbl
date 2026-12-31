@@ -46,6 +46,30 @@ J.~Veraart, D.~S. Novikov, D.~Christiaens, B.~Ades-Aron, J.~Sijbers,
 J.~Batson, L.~Royer, {Noise2Self}: Blind denoising by self-supervision, in:
   International conference on machine learning, PMLR, 2019, pp. 524--533.
 
+\bibitem{fadnavis2024patch2self2}
+S.~Fadnavis, A.~Chowdhury, J.~Batson, P.~Drineas, E.~Garyfallidis,
+  \href{https://openaccess.thecvf.com/content/CVPR2024/html/Fadnavis_Patch2Self2_Self-supervised_Denoising_on_Coresets_via_Matrix_Sketching_CVPR_2024_paper.html}{{Patch2Self2}:
+  Self-supervised denoising on coresets via matrix sketching}, in: Proceedings
+  of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+  2024, pp. 27641--27651.
+\newline\urlprefix\url{https://openaccess.thecvf.com/content/CVPR2024/html/Fadnavis_Patch2Self2_Self-supervised_Denoising_on_Coresets_via_Matrix_Sketching_CVPR_2024_paper.html}
+
+\bibitem{xiang2023ddm2}
+T.~Xiang, M.~Yurt, A.~B. Syed, K.~Setsompop, A.~Chaudhari,
+  \href{https://iclr.cc/virtual/2023/poster/12099}{{DDM$^2$}: Self-supervised
+  diffusion {MRI} denoising with generative diffusion models}, in:
+  International Conference on Learning Representations, 2023.
+\newline\urlprefix\url{https://iclr.cc/virtual/2023/poster/12099}
+
+\bibitem{martin2025ssdlft}
+P.~Martin, D.~Martin, M.~Altbach, A.~Bilgin,
+  \href{https://doi.org/10.1038/s41598-025-96459-9}{Accelerated diffusion
+  tensor imaging with self-supervision and fine-tuning}, Scientific Reports
+  (2025).
+\newblock \href {https://doi.org/10.1038/s41598-025-96459-9}
+  {\path{doi:10.1038/s41598-025-96459-9}}.
+\newline\urlprefix\url{https://doi.org/10.1038/s41598-025-96459-9}
+
 \bibitem{perrone2016dbrain}
 D.~Perrone, B.~Jeurissen, J.~Aelterman, T.~Roine, J.~Sijbers, A.~Pizurica,
   A.~Leemans, W.~Philips, {D-BRAIN}: Anatomically accurate simulated diffusion
@@ -65,6 +89,14 @@ E.~Garyfallidis, M.~Brett, B.~Amirbekian, A.~Rokem, S.~Van Der~Walt,
 E.~Perez, F.~Strub, H.~De~Vries, V.~Dumoulin, A.~Courville, {FiLM}: Visual
   reasoning with a general conditioning layer, in: Proceedings of the AAAI
   conference on artificial intelligence, Vol.~32, 2018.
+
+\bibitem{jones2004rician}
+D.~K. Jones, P.~J. Basser, \href{https://doi.org/10.1002/mrm.20283}{``squashing
+  peanuts and smashing pumpkins'': How noise distorts diffusion-weighted {MR}
+  data}, Magnetic Resonance in Medicine 52~(5) (2004) 979--993.
+\newblock \href {https://doi.org/10.1002/mrm.20283}
+  {\path{doi:10.1002/mrm.20283}}.
+\newline\urlprefix\url{https://doi.org/10.1002/mrm.20283}
 
 \bibitem{vanderwalt2014skimage}
 S.~Van~der Walt, J.~L. Sch{\"o}nberger, J.~Nunez-Iglesias, F.~Boulogne, J.~D.

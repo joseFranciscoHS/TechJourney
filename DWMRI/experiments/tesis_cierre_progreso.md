@@ -20,13 +20,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-12-29 (Tier 0c cerrado; commit y push de `main`) |
+| Última actualización | 2026-12-30 (Tier 1a cerrado) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | Enviar el PDF de Tier 0c al asesor. Plan: [`.cursor/plans/tier_0c_entregable_tesis_e9349e0c.plan.md`](../.cursor/plans/tier_0c_entregable_tesis_e9349e0c.plan.md). |
+| Meta inmediata | Enviar el PDF al asesor. Siguiente batch: Tier 1b. |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | El manuscrito v2 dejó 22 figuras; Tier 0c las revisa y consolida a 17. |
-| Veredicto global | Tier 0c deja un PDF de 51 páginas sin referencias indefinidas. Patch2Self usa OLS exacto, las 45 filas pasan la auditoría por dirección y las figuras revisadas son legibles. La ventaja de RGS sobre el muestreo secuencial no es consistente entre semillas. |
+| Veredicto global | Tier 1a corrige las frases que las tres semillas no sostienen. El [PDF](../paper/Sepulveda_dwmri_restormer.pdf) recompilado tiene 52 páginas y no tiene referencias indefinidas. El PDF versionado anterior era del 28 de diciembre (46 páginas) y no incluía las réplicas de semilla. La ventaja de RGS sobre el muestreo secuencial no es consistente entre semillas. Con tres semillas, DRCNet supera a Patch2Self en PSNR-ROI en 1 de 3 y Restormer en 2 de 3. Ver [Evaluación 4](#evaluación-4--2026-12-30--las-semillas-alcanzan-otras-frases-del-pdf). |
 
 ## Próximo paso
 
@@ -37,8 +37,8 @@ Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este do
   1. **Local, sin GPU (Tier 0b, parte A):** gtab ExploreDTI corregida (`src/utils/gradients.py`). Stack DTI único y ROI = `Ω_ROI^eval` ya en los 7 brazos (`evaluate_dti_canonical`). Recálculo DTI por fila en `tmp/dti_v2/`. Protocolo de imagen v2 (clip principal, rescale en el apéndice) y fila *noisy input* en `tmp/image_v2/`. Parche de layout de MD-S2S hecho. Evaluación secuencial hecha (ventana clamped). Checkpoints estrictos, inferencia sembrada, rutas sin colisión y Plain-CNN-2D hechos.
   2. **Tier 0b cerrado en local (2026-12-23).** Infer y retrain ya estaban en el job `tier0b-l4-d13d`. El post no hace falta: las métricas v2 salen de los registries y de los JSON de MD-S2S. Tabla: [`tier0b_results/dbrain_v2_table.csv`](tier0b_results/dbrain_v2_table.csv).
   3. **Manuscrito v2 (2026-12-28):** tablas, figuras y narrativa actualizadas.
-  4. **Tier 0c (en curso):** ver la sección [Tier 0c](#tier-0c--entregable-sin-nada-incorrecto). No se entrega el PDF al asesor hasta cerrar esas 11 casillas.
-  5. Después: revisión del asesor, Tier 1 corregido y la propuesta S²-Hybrid (Tier 2).
+  4. **Tier 0c cerrado (2026-12-29):** ver la sección [Tier 0c](#tier-0c--entregable-sin-nada-incorrecto).
+  5. **Tier 1a cerrado (2026-12-30):** frases de Patch2Self, `K` y comparaciones de una semilla corregidas. Enviar el [PDF](../paper/Sepulveda_dwmri_restormer.pdf) al asesor. Después, [Tier 1b](#tier-1--recomendado-antes-de-defender-costo-medio-requiere-tier-0b) y el resto de Tier 1, y la propuesta S²-Hybrid (Tier 2).
 
 ## Entorno y flujo de GPU (Lightning AI)
 
@@ -135,7 +135,7 @@ python -m mds2s.run --dataset dbrain --skip-train --checkpoint "$PAPER_OUT/mds2s
   - Los tiempos de entrenamiento se estimaron con `control_metrics.sec_per_epoch × train_config.epochs`, sin incluir reconstrucción, en los registries locales de `tmp/paper_final_k16_out/`, `tmp/paper_final_k16_rerun_20260628T042410Z/` y `tmp/paper_final_k16_restormer3d_large/`. La corrida DRCNet de 1.159 h se presenta como 1.2 h al redondear a un decimal.
 - [x] Regenerar las tres figuras numéricas desde el CSV; las líneas de MP-PCA, Patch2Self y MD-S2S no presuponen tiempos. Regenerar las tres cualitativas con los seis brazos verificados contra PSNR-ROI v2 y máscara de 506,452 vóxeles. Solo se descargó el export nativo de MD-S2S de `tier0b-l4-d13d`; no se repitió inferencia en GPU.
 - [x] Validación local: Ruff y `paper_tables --check` pasan; pytest completo: 417 aprobadas, 8 omitidas (pruebas opt-in con datos reales o CUDA). [PDF](../paper/Sepulveda_dwmri_restormer.pdf) de 46 páginas sin referencias indefinidas, con las 42 filas renderizadas de las seis tablas cotejadas con el generador. Se conservaron los valores de notación, calendario de entrenamiento y Stanford.
-- [ ] Revisar con el asesor la contribución redactada, después de cerrar Tier 0c. La alerta de MD de Restormer supervisado y las réplicas de semilla se atienden en esa etapa. La brecha respecto de MD-S2S es descriptiva, no una prueba de equivalencia.
+- [ ] Revisar con el asesor la contribución redactada. Tier 1a ya está cerrado; el PDF de 52 páginas se puede enviar. La alerta de MD de Restormer supervisado y las réplicas de semilla ya están en el manuscrito. La brecha respecto de MD-S2S es descriptiva, no una prueba de equivalencia.
 
 ### Tier 0c — Entregable sin nada incorrecto
 
@@ -194,11 +194,34 @@ Fuente: [`tier0b_results/dbrain_v2_table.csv`](tier0b_results/dbrain_v2_table.cs
 Borde secuencial ([`tier0b_results/edge_report.json`](tier0b_results/edge_report.json)): DRCNet sequential edge 25.67 vs interior 25.76; Restormer 25.15 vs 25.18. `retrain_edge=false` en ambos pares. No se re-entrenó el borde.
 
 ### Tier 1 — Recomendado antes de defender (costo medio; requiere Tier 0b)
-- [ ] Sensibilidad a `mask_p` (justificar `p=0.3`) — checklist §2.5. ⚠ Los jobs actuales colisionan de ruta y no re-entrenan (reusan el modelo `p=0.3`); necesitan una ruta de checkpoint por `mask_p`.
-- [ ] Variabilidad por semilla — ⚠ los jobs `*_ncontext24_seed_*_infer` apuntan a un checkpoint inexistente (evalúan una red aleatoria: 10–15 dB) y solo medirían varianza de inferencia. Usar ≥3 semillas de **entrenamiento**.
-- [ ] Pareto calidad–costo de inferencia. Los barridos guardados de `N_c`/`N_p` usan el protocolo viejo; hay que volver a inferir antes de publicarlos. El Pareto de arquitecturas del manuscrito v2 es otra figura y se revisa en Tier 0c.
-- [ ] Inferencia estricta (solo predicciones enmascaradas, `eq:strict-masked-inference`) sobre checkpoints existentes (solo inferencia).
-- [ ] (Opcional) Sensibilidad a `n_context` / `n_preds` — §2.6–2.7.
+
+Quince batches chicos, de 1a a 1o. Cada uno tiene su propio plan. Programar, correr en GPU y escribir en el paper son batches distintos. Regla fijada antes de correr: un valor de `mask_p` o de `K` es mejor que otro solo si gana en las 3 semillas. Todo Tier 1 suma unas 72 h de L4. Las horas salen de las duraciones de los registries; el costo extra de los promedios parciales no está medido.
+
+La variabilidad por semilla ya está medida para `K=16` y σ=0.10: tabla [`tier0b_results/seed_replicates.csv`](tier0b_results/seed_replicates.csv). No cubre FiLM, los modelos 2D ni los otros niveles de ruido. Los jobs `*_ncontext24_seed_*_infer` del manifest viejo no se usan.
+
+**Corregir lo que ya sabemos**
+
+- [x] **Tier 1a — Frases que las semillas no sostienen.** Dónde: local. Qué: abstract, elección de `K`, comparación principal, discusión y conclusión; advertencia sobre las comparaciones de una semilla. Hecho cuando: ninguna frase generaliza la ventaja sobre Patch2Self y el PDF compila. Después se puede enviar al asesor. Depende de: ninguna. Plan: [`.cursor/plans/tier_1a_frases_semillas_1aa0210c.plan.md`](../.cursor/plans/tier_1a_frases_semillas_1aa0210c.plan.md). PDF recompilado: 52 páginas.
+- [ ] **Tier 1b — Medir el sesgo de intensidad.** Dónde: CPU. Qué: las 12 corridas con semilla; faltan 6 arrays por bajar de Lightning. Hecho cuando: hay un JSON versionado con sesgo, PSNR-ROI, SSIM-ROI y FA por corrida. Depende de: ninguna.
+- [ ] **Tier 1c — Llevar 1b al paper.** Dónde: local. Qué: el sesgo medido y, como exploratorio, que RGS gana en SSIM-ROI en las 6 comparaciones. Hecho cuando: el texto cita el JSON de 1b. Depende de: 1a, 1b.
+
+**Inferencia estricta y Pareto**
+
+- [ ] **Tier 1d — Retirar jobs peligrosos del manifest.** Dónde: local. Qué: los `ncontext_*` y `npreds_*` no llevan `--skip-train`. Hecho cuando: un test impide que un barrido de inferencia entrene. Depende de: ninguna.
+- [ ] **Tier 1e — Inferencia estricta en DRCNet.** Dónde: CPU. Qué: promedio solo donde el vóxel estuvo enmascarado, más promedios parciales de `N_c` y `N_p`. Hecho cuando: el promedio completo no cambia. Depende de: ninguna.
+- [ ] **Tier 1f — Inferencia estricta en Restormer.** Dónde: CPU. Qué: lo mismo que 1e, con sus mosaicos y pesos. Hecho cuando: el promedio completo no cambia. Depende de: 1e.
+- [ ] **Tier 1g — Correr la inferencia estricta.** Dónde: Lightning (unas 5.4 h de L4). Qué: 6 checkpoints RGS, sin entrenar. Hecho cuando: se reproduce el PSNR-ROI publicado de las 6. Depende de: 1d, 1e, 1f.
+- [ ] **Tier 1h — Estricta contra completa en el paper.** Dónde: local. Qué: comparar la inferencia estricta con la completa. Hecho cuando: el texto reporta las dos. Depende de: 1c, 1g.
+- [ ] **Tier 1i — Figura de Pareto de `N_c` y `N_p`.** Dónde: local. Qué: calidad contra costo con los promedios parciales de 1g. Hecho cuando: la figura está en el PDF y citada. Depende de: 1g.
+
+**Sensibilidad a `mask_p` y a `K`, con 3 semillas**
+
+- [ ] **Tier 1j — Preparar las olas.** Dónde: CPU. Qué: `mask_p` en 0.1, 0.2, 0.5 y 0.7 para ambos modelos, con 3 semillas; `K` en 5, 10, 24 y 30 para DRCNet, con las 2 semillas nuevas. Hecho cuando: el dry-run da 12, 12 y 8 jobs, todos con rutas distintas. Depende de: ninguna.
+- [ ] **Tier 1k — Correr `mask_p` en DRCNet.** Dónde: Lightning (unas 17 h de L4). Qué: los 12 jobs de DRCNet. Hecho cuando: las 12 corridas pasan la compuerta. Depende de: 1j.
+- [ ] **Tier 1l — Tabla y texto de `mask_p`.** Dónde: local. Qué: la tabla de DRCNet, con la regla fijada. Hecho cuando: el texto dice si `p=0.3` gana en las 3 semillas. Depende de: 1k.
+- [ ] **Tier 1m — Correr `mask_p` en Restormer.** Dónde: Lightning (unas 38 h de L4). Qué: los 12 jobs de Restormer, lanzados por semilla, unas 13 h cada una. Hecho cuando: las 12 corridas pasan la compuerta. Depende de: 1k.
+- [ ] **Tier 1n — Correr el barrido de `K` en DRCNet.** Dónde: Lightning (unas 12 h de L4). Qué: `K` en 5, 10, 24 y 30 con las 2 semillas nuevas. Hecho cuando: las 8 corridas pasan la compuerta. Depende de: 1j.
+- [ ] **Tier 1o — Llevar 1m y 1n al paper.** Dónde: local. Qué: la tabla de `mask_p` con Restormer y la elección de `K`. Hecho cuando: la tabla incluye a Restormer y la elección de `K` sigue la regla. Depende de: 1l, 1m, 1n.
 
 ### Tier 2 — Para publicar en journal fuerte (costo alto, GPU)
 - [ ] Evaluación multi-sujeto (bloqueador #1 para MedIA).
@@ -209,6 +232,14 @@ Borde secuencial ([`tier0b_results/edge_report.json`](tier0b_results/edge_report
 - [ ] **Línea de investigación nueva: S²-Hybrid** (ver Evaluación 2 → propuesta). MVP de 2 semanas con la variante SH-LOO como fallback.
 
 ## Registro de evaluaciones
+
+### Evaluación 4 — 2026-12-30 — Las semillas alcanzan otras frases del PDF
+
+**Contexto:** Tier 0c midió tres semillas de entrenamiento para RGS contra secuencial y dejó el resto del PDF en la semilla 91021. Al preparar Tier 1, esas mismas corridas contradicen otras frases. Fuentes: [`tier0b_results/seed_replicates.csv`](tier0b_results/seed_replicates.csv) y [`tier0b_results/dbrain_v2_table.csv`](tier0b_results/dbrain_v2_table.csv).
+
+- Frente a Patch2Self (25.51 dB): DRCNet: 1 de 3 semillas queda por encima; Restormer: 2 de 3. El abstract, la comparación principal y la conclusión presentan esa ventaja como resultado general.
+- El PSNR-ROI de RGS cambia 1.47 dB entre semillas en DRCNet y 3.62 dB en Restormer. El barrido de `K` en DRCNet abarca 1.57 dB; Restormer-2D contra Restormer3D, 1.33 dB; FiLM en DRCNet, 1.10 dB. Esas comparaciones usan una sola semilla.
+- Medición preliminar, sin versionar: las corridas revisadas sobreestiman la intensidad media de la ROI. El sesgo explica entre 20 % y 39 % del error en las cuatro corridas principales, y 68 % en Restormer RGS con semilla 91041 (22.05 dB). Tier 1b versiona esa medición.
 
 ### Evaluación 3 — 2026-12-28 — Patch2Self de DIPY y revisión de figuras
 
@@ -311,7 +342,9 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-06 | `tier_0b_lightning_readiness` | Target limpio, 192 pases, export de Plain-CNN-2D y generador de la tanda | Código y tests en local. La ejecución queda en Lightning |
 | 2026-12-07 | `tier_0b_run_cuidadoso` (`.cursor/plans/tier_0b_run_cuidadoso_c6eb0642.plan.md`) | Compuertas `paper_eval.tier0b_gates` y arranque de la tanda en este studio | Sesión CPU hecha (pytest 342, dry-run 29+4). Bloqueado el NIfTI b2500 (errno 5) y el push (GitHub no conectado). GPU sin encender |
 | 2026-12-23 | `tier_0b_cierre_local` (`.cursor/plans/tier_0b_cierre_local_447b3e19.plan.md`) | Cerrar Tier 0b en la laptop: tabla v2, Patch2Self 4 σ, borde secuencial, lista de claims | Completado. Sin jobs nuevos en Lightning |
-| 2026-12-28 | `tier_0c_entregable_tesis` ([`.cursor/plans/tier_0c_entregable_tesis_e9349e0c.plan.md`](../.cursor/plans/tier_0c_entregable_tesis_e9349e0c.plan.md)) | Entregable sin nada incorrecto: Patch2Self exacto, revisión por dirección, figuras, texto, citas y réplicas de semilla | En curso |
+| 2026-12-28 | `tier_0c_entregable_tesis` ([`.cursor/plans/tier_0c_entregable_tesis_e9349e0c.plan.md`](../.cursor/plans/tier_0c_entregable_tesis_e9349e0c.plan.md)) | Entregable sin nada incorrecto: Patch2Self exacto, revisión por dirección, figuras, texto, citas y réplicas de semilla | Completado |
+| 2026-12-30 | `tier_1_en_batches` | Partir Tier 1 en los batches 1a a 1o y registrar que las semillas contradicen otras frases del PDF | Bitácora actualizada; cada batch tendrá su propio plan |
+| 2026-12-30 | `tier_1a_frases_semillas` ([`.cursor/plans/tier_1a_frases_semillas_1aa0210c.plan.md`](../.cursor/plans/tier_1a_frases_semillas_1aa0210c.plan.md)) | Corregir las frases que las tres semillas no sostienen y regenerar el PDF | Completado |
 
 ## Changelog
 
@@ -345,3 +378,5 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-29 | **Tier 0c, paso 10 cerrado.** Las 8 réplicas terminaron. Compuerta `seeds`: PASS=22, WARN=2 (banda legacy de Restormer secuencial), FAIL=0. Ganancias RGS−secuencial: DRCNet 0.43 / 0.51 / −0.12 dB; Restormer 0.49 / −0.12 / −2.82 dB. Restormer RGS semilla 91041 quedó en 22.05 dB tras completar el protocolo y la auditoría por dirección. El texto dice que la ventaja de RGS no es consistente entre semillas. Tabla: [`tier0b_results/seed_replicates.csv`](tier0b_results/seed_replicates.csv). |
 | 2026-12-29 | **Tier 0c, paso 11 local.** Ruff limpio, pytest completo y PDF de 51 páginas revisado. El commit y el push esperan aprobación. |
 | 2026-12-29 | **Tier 0c en `main`.** Commit y push del entregable: Patch2Self exacto, auditoría por dirección, figuras y texto corregidos, y réplicas de semilla. |
+| 2026-12-30 | **Tier 1 en batches.** Tier 1 queda en 1a a 1o. Evaluación 4: las semillas contradicen la ventaja sobre Patch2Self y las comparaciones de una semilla. El PDF no se envía hasta cerrar Tier 1a. |
+| 2026-12-30 | **Tier 1a cerrado.** Abstract, `K`, comparación principal, discusión y conclusión ya no generalizan la ventaja sobre Patch2Self. `K=16` queda como punto de operación común. Las comparaciones de una semilla lo declaran. El PDF versionado estaba atrasado (28 de diciembre, 46 páginas); el recompilado tiene 52 páginas, sin referencias indefinidas. pytest: 473 passed, 9 skipped. Siguiente: enviar el PDF al asesor y Tier 1b. |

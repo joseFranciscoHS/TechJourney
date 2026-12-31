@@ -109,3 +109,23 @@ def test_replicates_match_registry():
         assert abs(float(row["rgs_psnr_roi"]) - rgs) <= 1e-12
         assert abs(float(row["seq_psnr_roi"]) - seq) <= 1e-12
         assert abs(float(row["gain"]) - (rgs - seq)) <= 1e-12
+
+
+def test_seed_table_matches_csv():
+    import csv
+    from decimal import ROUND_HALF_UP, Decimal
+
+    path = ROOT / "experiments" / "tier0b_results" / "seed_replicates.csv"
+    tex = (ROOT / "paper" / "Sepulveda_dwmri_restormer.tex").read_text()
+    block = tex.split(r"\label{tab:seed_replicates}", 1)[1].split(r"\end{tabular}", 1)[
+        0
+    ]
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    assert len(rows) == 6
+    for row in rows:
+        rgs = Decimal(row["rgs_psnr_roi"]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        seq = Decimal(row["seq_psnr_roi"]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        gain = Decimal(row["gain"]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        gain_tex = f"$-{abs(gain)}$" if gain < 0 else f"{gain}"
+        line = f"{row['backbone']} & {row['seed']} & {rgs} & {seq} & {gain_tex}"
+        assert line in block, line

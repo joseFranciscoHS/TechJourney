@@ -1,9 +1,14 @@
+import csv
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = ROOT / "experiments" / "tesis_cierre_progreso.md"
 PLAN = ROOT / ".cursor" / "plans" / "tier_0c_entregable_tesis_e9349e0c.plan.md"
+RESULTS = ROOT / "experiments" / "tier0b_results"
+BATCH = re.compile(r"^- \[([ x~])\] \*\*Tier 1([a-z]) — (.+?)\*\*(.*)$", re.M)
+BATCH_FIELDS = ("Dónde:", "Qué:", "Hecho cuando:", "Depende de:")
+PDF_HOLD = "No se envía el PDF al asesor hasta cerrar Tier 1a"
 
 
 def _section(text: str, heading: str) -> str:
@@ -16,6 +21,19 @@ def _section(text: str, heading: str) -> str:
 
 def _links(text: str) -> list[str]:
     return re.findall(r"\]\(([^)]+)\)", text)
+
+
+def _tier1_batches(text: str) -> dict[str, tuple[str, str]]:
+    found = BATCH.findall(_section(text, "Tier 1"))
+    ids = [letter for _, letter, _, _ in found]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"tier1_duplicate_batch {ids}")
+    return {letter: (state, body) for state, letter, _, body in found}
+
+
+def _csv_rows(name: str) -> list[dict[str, str]]:
+    with (RESULTS / name).open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
 
 
 def test_ledger_tracks_t0c():
@@ -45,3 +63,58 @@ def test_t0c_is_closed():
     )
     assert report["n_rows"] == 45
     assert report["n_fail"] == 0
+
+
+def test_tier1_batches_are_well_formed():
+    batches = _tier1_batches(LEDGER.read_text())
+    assert list(batches) == list("abcdefghijklmno")
+    for letter, (_, body) in batches.items():
+        for field in BATCH_FIELDS:
+            assert field in body, (letter, field)
+        needs = re.findall(r"\b1([a-z])\b", body.split("Depende de:", 1)[1])
+        assert all(need < letter for need in needs), (letter, needs)
+
+
+def test_tier1_gpu_batches_state_hours():
+    batches = _tier1_batches(LEDGER.read_text())
+    gpu = [
+        letter
+        for letter, (_, body) in batches.items()
+        if "Lightning" in body.split("Qué:", 1)[0]
+    ]
+    assert gpu, "no Lightning batch found"
+    for letter in gpu:
+        where = batches[letter][1].split("Qué:", 1)[0]
+        assert re.search(r"\d+(\.\d+)? h de L4", where), (letter, where)
+
+
+def test_closed_tier0c_is_not_in_progress():
+    text = LEDGER.read_text()
+    assert "Tier 0c (en curso)" not in text
+    plans = _section(text, "Registro de planes")
+    row = next(
+        line for line in plans.splitlines() if "tier_0c_entregable_tesis" in line
+    )
+    assert row.rstrip().endswith("| Completado |"), row
+
+
+def test_pdf_waits_for_1a():
+    text = LEDGER.read_text()
+    state, _ = _tier1_batches(text)["a"]
+    snapshot = _section(text, "Estado actual")
+    if state != "x":
+        assert PDF_HOLD in snapshot
+    else:
+        assert PDF_HOLD not in snapshot
+
+
+def test_evaluation4_matches_sources():
+    table = {row["id"]: row for row in _csv_rows("dbrain_v2_table.csv")}
+    p2s = float(table["p2s_s010"]["psnr_roi"])
+    text = _section(LEDGER.read_text(), "Evaluación 4")
+    rows = _csv_rows("seed_replicates.csv")
+    for name in ("DRCNet", "Restormer"):
+        rgs = [float(row["rgs_psnr_roi"]) for row in rows if row["backbone"] == name]
+        assert len(rgs) == 3
+        assert f"{name}: {sum(value > p2s for value in rgs)} de 3" in text
+        assert f"{max(rgs) - min(rgs):.2f} dB" in text

@@ -32,7 +32,7 @@
   \address[inst1]{Centro de Investigacion en Matematicas, Guanajuato, Mexico}
 
   \begin{abstract}
-    Self-supervised diffusion-weighted MRI (DW-MRI) denoising is useful when clean training targets are unavailable, but methods that use the full diffusion shell can require many volumes per sample. We evaluate Hybrid Random Gradient Subsets (Hybrid RGS), which combines one spatially masked target volume with \(K-1\) non-target volumes resampled from the full acquisition. We test the same objective with convolutional and transformer-style backbones in 2D and 3D. At \(\sigma=0.10\), DRCNet-Hybrid-RGS reaches 26.16~dB PSNR-ROI, above Patch2Self (25.51~dB) and near MD-S2S (26.34~dB), using 16 rather than 60 input volumes per sample. At the primary seed, random sampling improves PSNR-ROI over sequential windows by approximately \(0.4\)--\(0.5\)~dB at matched inference budget, but the RGS advantage is not consistent across seeds. Restormer reaches its best PSNR-ROI at \(K=5\) (26.15~dB). FiLM conditioning provides no consistent benefit. Restormer-2D improves PSNR-ROI and SSIM-ROI over baseline Restormer3D, but does not improve FA-MAE. The large volumetric model improves PSNR-ROI over the baseline at about \(4.6\times\) the inference cost, without the best SSIM-ROI or MD-MAE in the architecture comparison. MP-PCA leads PSNR-ROI and FA preservation at all tested noise levels in the noise sweep. Stanford HARDI experiments illustrate feasibility on a larger real-scanner diffusion shell without increasing the per-sample channel count; they do not establish quantitative restoration accuracy.
+    Self-supervised diffusion-weighted MRI (DW-MRI) denoising is useful when clean training targets are unavailable, but methods that use the full diffusion shell can require many volumes per sample. We evaluate Hybrid Random Gradient Subsets (Hybrid RGS), which combines one spatially masked target volume with \(K-1\) non-target volumes resampled from the full acquisition. We test the same objective with convolutional and transformer-style backbones in 2D and 3D. At \(\sigma=0.10\), DRCNet-Hybrid-RGS spans 24.69--26.16~dB PSNR-ROI over three training seeds and exceeds Patch2Self (25.51~dB) in one of them; Restormer-Hybrid-RGS spans 22.05--25.67~dB and exceeds it in two. Neither reaches MD-S2S (26.34~dB) in any seed. FA-MAE is lower than Patch2Self's in all three seeds for both backbones. Hybrid RGS uses 16 rather than 60 input volumes per sample. At the primary seed, random sampling improves PSNR-ROI over sequential windows by approximately \(0.4\)--\(0.5\)~dB at matched inference budget, but the RGS advantage is not consistent across seeds. FiLM conditioning provides no consistent benefit. At the primary seed, Restormer-2D improves PSNR-ROI and SSIM-ROI over baseline Restormer3D, but does not improve FA-MAE. At the primary seed, the large volumetric model improves PSNR-ROI over the baseline at about \(4.6\times\) the inference cost, without the best SSIM-ROI or MD-MAE in the architecture comparison. MP-PCA leads PSNR-ROI and FA preservation at all tested noise levels in the noise sweep. Stanford HARDI experiments illustrate feasibility on a larger real-scanner diffusion shell without increasing the per-sample channel count; they do not establish quantitative restoration accuracy.
   \end{abstract}
 
   \begin{keyword}
@@ -382,7 +382,7 @@ The ablation studies isolate the principal design choices of the framework:
 The D-Brain DRCNet and Restormer ablations match the inference budget at 192 prediction draws per target volume: \(16\times12\) for standard Hybrid RGS, \(192\times1\) for context-only ensembling, and \(1\times192\) for fixed-context or spatial-only ensembling. The supervised controls use \(192\times1\) with the target channel visible. This budget does not apply to the external baselines. Where target masking is used, \(p=0.3\).
 
 \subsection{Objective-Controlled Ablation}
-At \(\sigma=0.10\), DRCNet and Restormer Hybrid RGS reach 26.16 and 25.67~dB PSNR-ROI, respectively, versus 25.51~dB for Patch2Self and 26.34~dB for MD-S2S. Comparing methods with different architectures cannot establish which part of the Hybrid RGS objective matters. We therefore fix the 3D DRCNet backbone and compare the roles of non-target angular context, target masking, and random rather than sequential context selection. The four variants share the D-Brain noise realization, normalization, patching strategy, optimizer, training budget, and evaluation protocol.
+At \(\sigma=0.10\) and training seed 91021, DRCNet and Restormer Hybrid RGS reach 26.16 and 25.67~dB PSNR-ROI, respectively, versus 25.51~dB for Patch2Self and 26.34~dB for MD-S2S. Comparing methods with different architectures cannot establish which part of the Hybrid RGS objective matters. We therefore fix the 3D DRCNet backbone and compare the roles of non-target angular context, target masking, and random rather than sequential context selection. The four variants share the D-Brain noise realization, normalization, patching strategy, optimizer, training budget, and evaluation protocol.
 
 The first condition, DRCNet Angular-Only, uses a neural, limited-context Patch2Self-style objective. The network receives $K-1$ randomly sampled context gradients that exclude the target volume and predicts the complete target volume using a full-volume loss. Because the target is absent from the input, spatial target masking is unnecessary. This condition tests whether angular redundancy alone is sufficient when a nonlinear DRCNet replaces the linear Patch2Self regressor. The second condition, DRCNet Spatial-Only, uses a volumetric Self2Self-style objective. The network receives only the target volume with Bernoulli-masked voxels and is optimized with a masked loss, without auxiliary diffusion gradients. This condition tests whether spatial context alone can denoise DWI volumes. The third condition, DRCNet Sequential Hybrid, combines a masked target channel with $K-1$ auxiliary gradients selected using a deterministic sequential window. The fourth condition is the proposed DRCNet Hybrid RGS objective, which combines the masked target channel with $K-1$ randomly sampled non-target gradients and evaluates the loss only at masked voxels.
 
@@ -396,7 +396,7 @@ DRCNet Hybrid RGS leads this ablation on all four quality metrics, reaching 26.1
 
 \begin{table}[ht]
   \centering
-  \caption{Objective-controlled DRCNet ablation on D-Brain at $\sigma=0.10$. Ang., Mask, and Rand.\ denote angular context, target masking, and random context selection. Rows use matched inference budgets; bold marks the best value in each metric column.}
+  \caption{Objective-controlled DRCNet ablation on D-Brain at $\sigma=0.10$. Ang., Mask, and Rand.\ denote angular context, target masking, and random context selection. Rows use matched inference budgets and training seed 91021; bold marks the best value in each metric column.}
   \label{tab:objective_controlled_ablation}
   \resizebox{\linewidth}{!}{%
   \small
@@ -462,13 +462,13 @@ A second ablation examines the number of input volumes $K$. A small value limits
 
 We evaluate $K \in \{5,10,16,24,30\}$ on D-Brain under the same noise setting. Each value of $K$ requires a separate model because the input channel dimension changes. DRCNet and Restormer are both evaluated across the full sweep. Within each backbone, all runs use the same core Hybrid RGS protocol and inference-ensemble settings.
 
-For \(K=5,10,16,24,30\), DRCNet reaches 25.14, 25.25, 26.16, 25.34, and 24.59~dB PSNR-ROI, while Restormer reaches 26.15, 26.02, 25.67, 25.47, and 25.87~dB, respectively. The curves are non-monotonic, with different image-domain optima for the two backbones.
+For \(K=5,10,16,24,30\), DRCNet reaches 25.14, 25.25, 26.16, 25.34, and 24.59~dB PSNR-ROI, while Restormer reaches 26.15, 26.02, 25.67, 25.47, and 25.87~dB, respectively. The curves are non-monotonic, with different highest PSNR-ROI values for the two backbones at this training seed.
 
-Inference takes 28.0--30.0~s per volume for DRCNet and 78.5--80.1~s for Restormer. We retain \(K=16\) for cross-model comparisons because it minimizes FA-MAE for both backbones and maximizes DRCNet PSNR-ROI. Restormer peaks in PSNR-ROI at \(K=5\), 0.48~dB above its \(K=16\) result. Parameter counts rise with the channel count, but runtime changes relatively little within either backbone.
+Inference takes 28.0--30.0~s per volume for DRCNet and 78.5--80.1~s for Restormer. We keep \(K=16\) as the shared operating point. At the primary seed it gives the lowest FA-MAE for both backbones and the highest DRCNet PSNR-ROI, whereas Restormer peaks at \(K=5\), 0.48~dB higher. The sweep has one training seed per \(K\). At \(K=16\), PSNR-ROI varies by 1.47~dB across DRCNet seeds, against 1.57~dB over its whole sweep; for Restormer the values are 3.62 and 0.67~dB. The sweep therefore does not establish an optimal \(K\). Parameter counts rise with the channel count, but runtime changes relatively little within either backbone.
 
 \begin{table}[ht]
   \centering
-  \caption{Sampling ablations on D-Brain at $\sigma=0.10$. The first block compares sequential and random sampling at $K=16$ with the same inference budget. The second block reports the $K$ sweep. Bold marks the best PSNR-ROI and FA-MAE within each backbone and block.}
+  \caption{Sampling ablations on D-Brain at $\sigma=0.10$. The first block compares sequential and random sampling at $K=16$ with the same inference budget. The second block reports the $K$ sweep. All rows use training seed 91021. Bold marks the best PSNR-ROI and FA-MAE within each backbone and block.}
   \label{tab:sampling_ablations}
   \resizebox{\linewidth}{!}{%
     \begin{tabular}{llcccc}
@@ -520,11 +520,11 @@ Inference takes 28.0--30.0~s per volume for DRCNet and 78.5--80.1~s for Restorme
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.92\linewidth]{figures/k_sweep_two_panel.png}
-  \caption{$K$-sweep on D-Brain for $K \in \{5,10,16,24,30\}$. Left: PSNR-ROI. Right: FA-MAE. The fixed cross-model operating point $K=16$ is annotated.}
+  \caption{$K$-sweep on D-Brain for $K \in \{5,10,16,24,30\}$. Left: PSNR-ROI. Right: FA-MAE. Each point is one training seed. The fixed cross-model operating point $K=16$ is annotated.}
   \label{fig:k_sweep}
 \end{figure}
 
-Figure~\ref{fig:k_sweep} presents the same tradeoff as a quality-versus-input-size curve. Hybrid RGS does not require a large fraction of the diffusion volumes to be processed simultaneously: moderate subsets provide useful angular context while preserving feasible 3D training and inference. However, the optimal subset size remains backbone dependent.
+Figure~\ref{fig:k_sweep} presents the same tradeoff as a quality-versus-input-size curve. Hybrid RGS does not require a large fraction of the diffusion volumes to be processed simultaneously: moderate subsets provide useful angular context while preserving feasible 3D training and inference. The sweep uses one training seed per \(K\), so it does not establish a preferred subset size.
 
 \subsection{Backbone Capacity and Spatial Dimensionality}
 \label{subsec:capacity_dimensionality}
@@ -538,6 +538,8 @@ Restormer-2D reaches 27.00~dB PSNR-ROI and 0.4914 SSIM-ROI, compared with 25.67~
 
 Large Restormer3D reaches 26.70~dB PSNR-ROI, a 1.04~dB gain over baseline Restormer3D, without achieving the best SSIM-ROI or MD-MAE. Its FA-MAE increases from 0.0334 to 0.0341. At 365.5~s per volume it costs \( 4.6\times \) as much as baseline Restormer3D and \( 7.5\times \) as much as Restormer-2D. These results apply at \(K=16\).
 
+Each row of Table~\ref{tab:3d_vs_2d} is one training seed. The Restormer-2D and large Restormer3D margins over baseline Restormer3D (1.33 and 1.04~dB) are smaller than that baseline's 3.62~dB range across three seeds, so they are descriptive.
+
 The comparisons do not show a uniform advantage for either 2D or 3D processing. PSNR and scalar tensor errors do not directly measure through-plane discontinuities, so these results do not establish which backbone is best for tractography.
 
 Plain-CNN-2D takes 3.6~s, Res-CNN-2D 8.7~s, and DRCNet3D 28.7~s per target volume. The lighter CNNs offer the lowest measured costs, but comparing their runtimes to DRCNet3D also changes the architecture. Figure~\ref{fig:accuracy_cost_pareto} plots PSNR-ROI against that measured inference time.
@@ -545,13 +547,13 @@ Plain-CNN-2D takes 3.6~s, Res-CNN-2D 8.7~s, and DRCNet3D 28.7~s per target volum
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.78\linewidth]{figures/accuracy_cost_pareto.png}
-  \caption{Accuracy versus inference cost on D-Brain ($\sigma=0.10$). Points show Hybrid RGS backbones timed on the same NVIDIA L4 (Table~\ref{tab:3d_vs_2d}). Horizontal lines show PSNR-ROI for MP-PCA, Patch2Self, and MD-S2S, for which comparable timing measurements are not available.}
+  \caption{Accuracy versus inference cost on D-Brain ($\sigma=0.10$). Points show Hybrid RGS backbones timed on the same NVIDIA L4 (Table~\ref{tab:3d_vs_2d}). Hybrid RGS points use training seed 91021. Horizontal lines show PSNR-ROI for MP-PCA, Patch2Self, and MD-S2S, for which comparable timing measurements are not available.}
   \label{fig:accuracy_cost_pareto}
 \end{figure}
 
 \begin{table}[ht]
   \centering
-  \caption{Backbone capacity and spatial dimensionality on D-Brain at $\sigma=0.10$ and $K=16$. The lightweight CNNs are independent backbones. Restormer-2D and baseline Restormer3D are approximately capacity matched but differ in spatial context and patch schedule. Bold marks the best value in each metric column.}
+  \caption{Backbone capacity and spatial dimensionality on D-Brain at $\sigma=0.10$ and $K=16$. The lightweight CNNs are independent backbones. Restormer-2D and baseline Restormer3D are approximately capacity matched but differ in spatial context and patch schedule. All rows use training seed 91021. Bold marks the best value in each metric column.}
   \label{tab:3d_vs_2d}
   \resizebox{\linewidth}{!}{%
   \small
@@ -581,13 +583,15 @@ We evaluate $\sigma \in \{0.05,0.10,0.15,0.20\}$ using the same D-Brain ground-t
 
 Table~\ref{tab:sigma_sweep} and Figure~\ref{fig:sigma_robustness} show that PSNR-ROI declines as noise increases. From \(\sigma=0.05\) to \(0.20\), MP-PCA drops from 33.90 to 19.60~dB PSNR-ROI, DRCNet from 30.45 to 18.59~dB, and Restormer from 31.34 to 19.44~dB. MP-PCA ranks first at all four levels, although it leads MD-S2S by only 0.03~dB at \(\sigma=0.20\).
 
-At \(\sigma=0.05\), Restormer (31.34~dB) scores higher in PSNR-ROI than Patch2Self (31.11~dB), while DRCNet (30.45~dB) does not. Restormer also has lower FA-MAE than DRCNet, but only MP-PCA improves on the noisy input's FA-MAE of 0.0237.
+At \(\sigma=0.05\) and training seed 91021, Restormer (31.34~dB) scores higher in PSNR-ROI than Patch2Self (31.11~dB), while DRCNet (30.45~dB) does not. Restormer also has lower FA-MAE than DRCNet, but only MP-PCA improves on the noisy input's FA-MAE of 0.0237.
 
 At \(\sigma=0.15\), DRCNet reaches 21.05~dB PSNR-ROI, below MP-PCA (22.93~dB), MD-S2S (22.81~dB), and Patch2Self (21.61~dB). At \(\sigma=0.20\), MD-S2S (19.57~dB) and Restormer (19.44~dB) both exceed DRCNet (18.59~dB), which is practically tied with Patch2Self (18.57~dB). MP-PCA also has the lowest FA-MAE at all four levels. The rankings change with noise level and metric, and these matched-noise runs do not establish cross-noise generalization.
 
+Seed replicates exist only at \(\sigma=0.10\). At that level Restormer PSNR-ROI spans 3.62~dB across three training seeds. The 0.23~dB Restormer margin over Patch2Self at \(\sigma=0.05\) is smaller than that range, so these single-seed rankings are descriptive.
+
 \begin{table}[ht]
   \centering
-  \caption{Noise-level robustness on D-Brain. Each cell reports PSNR-ROI (dB) with FA-MAE in parentheses, including the noisy input. Models are evaluated at their training noise level. Bold marks the highest PSNR-ROI at each noise level.}
+  \caption{Noise-level robustness on D-Brain. Each cell reports PSNR-ROI (dB) with FA-MAE in parentheses, including the noisy input. Models are evaluated at their training noise level. Hybrid RGS rows use training seed 91021. Bold marks the highest PSNR-ROI at each noise level.}
   \label{tab:sigma_sweep}
   \resizebox{\linewidth}{!}{%
     \begin{tabular}{lcccccc}
@@ -608,7 +612,7 @@ At \(\sigma=0.15\), DRCNet reaches 21.05~dB PSNR-ROI, below MP-PCA (22.93~dB), M
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.92\linewidth]{figures/sigma_robustness_two_panel.png}
-  \caption{Noise-robustness on D-Brain for $\sigma \in \{0.05,0.10,0.15,0.20\}$. Left: PSNR-ROI. Right: FA-MAE. Both panels include the noisy input and all denoisers in the noise sweep.}
+  \caption{Noise-robustness on D-Brain for $\sigma \in \{0.05,0.10,0.15,0.20\}$. Left: PSNR-ROI. Right: FA-MAE. Both panels include the noisy input and all denoisers in the noise sweep. Hybrid RGS curves use training seed 91021.}
   \label{fig:sigma_robustness}
 \end{figure}
 
@@ -632,7 +636,7 @@ In DRCNet-Hybrid-RGS, FiLM is inserted at two feature stages of the 3D convoluti
 
 \begin{table}[ht]
   \centering
-  \caption{FiLM ablation on D-Brain at $\sigma=0.10$ and $K=16$. Changes are computed before rounding: absolute differences in dB for PSNR and relative differences for errors and costs. Effects differ by backbone and metric.}
+  \caption{FiLM ablation on D-Brain at $\sigma=0.10$ and $K=16$. Changes are computed before rounding: absolute differences in dB for PSNR and relative differences for errors and costs. Effects differ by backbone and metric. All rows use training seed 91021.}
   \label{tab:film_ablation}
   \resizebox{\linewidth}{!}{%
     \begin{tabular}{llcccccc}
@@ -657,7 +661,7 @@ With FiLM, DRCNet PSNR falls by 0.23~dB and PSNR-ROI by 1.10~dB; FA-MAE increase
 
 For Restormer, FiLM raises PSNR by 0.16~dB and PSNR-ROI by 0.04~dB, increases FA-MAE by 14.6\%, and lowers MD-MAE by 4.4\%.
 
-FiLM offers no consistent benefit: FA-MAE worsens for both backbones, and Restormer's small PSNR-ROI gain is descriptive for this run. FiLM-conditioned models can also be trained on Stanford HARDI with \(G=150\), but no matching unconditioned Stanford run is available under the same evaluation protocol. The Stanford experiment therefore establishes feasibility only.
+FiLM offers no consistent benefit: FA-MAE worsens for both backbones, and Restormer's small PSNR-ROI gain is descriptive for this run. Each FiLM comparison uses one training seed. The 1.10~dB DRCNet PSNR-ROI drop is smaller than the 1.47~dB range of the unconditioned DRCNet run across three training seeds, so the FiLM effects are descriptive. FiLM-conditioned models can also be trained on Stanford HARDI with \(G=150\), but no matching unconditioned Stanford run is available under the same evaluation protocol. The Stanford experiment therefore establishes feasibility only.
 
 \subsection{Implementation Details}
 \paragraph{Training}\mbox{}\\
@@ -700,19 +704,21 @@ For evaluation, the final-stage checkpoint with the lowest epoch-averaged traini
 
 \section{Experimental Results}
 \subsection{Main Comparison}
-Table~\ref{tab:main_comparison} summarizes the D-Brain results at \(\sigma=0.10\). For cross-model comparability the Hybrid RGS rows use \(K=16\), comprising 15 context volumes and one masked target per sample from the 60-volume shell. DRCNet peaks at \(K=16\) with 26.16~dB PSNR-ROI, whereas Restormer peaks at \(K=5\) with 26.15~dB and 0.0371 FA-MAE. The table includes classical and self-supervised baselines and two clean-target supervised reference runs; the latter are not tuned upper bounds.
+Table~\ref{tab:main_comparison} summarizes the D-Brain results at \(\sigma=0.10\). For cross-model comparability the Hybrid RGS rows use \(K=16\), comprising 15 context volumes and one masked target per sample from the 60-volume shell. At training seed 91021, DRCNet reaches its highest sweep PSNR-ROI at \(K=16\) (26.16~dB), whereas Restormer reaches its highest at \(K=5\) (26.15~dB, 0.0371 FA-MAE). The sweep uses one training seed per \(K\). The table includes classical and self-supervised baselines and two clean-target supervised reference runs; the latter are not tuned upper bounds.
 
 MP-PCA reaches 27.27~dB PSNR-ROI and 0.0253 FA-MAE, with MD-MAE of \(7.32\times10^{-5}~\mathrm{mm^2/s}\). Patch2Self reaches 25.51~dB, but its FA-MAE (0.0602) is higher than that of the noisy input. Among the self-supervised denoisers in the main comparison, MD-S2S has the highest PSNR-ROI (26.34~dB) and lowest FA-MAE (0.0309). In the four-level noise sweep, neither MP-PCA nor any self-supervised denoiser reduces MD-MAE relative to the noisy input at the corresponding noise level.
 
-DRCNet-Hybrid-RGS reaches 19.58~dB full-volume PSNR, 0.4035 SSIM, and 26.16~dB PSNR-ROI. Relative to Patch2Self, its PSNR-ROI is 0.65~dB higher and ROI MSE is 14\% lower; it trails MD-S2S by 0.18~dB PSNR-ROI. Its FA-MAE of 0.0363 is lower than Patch2Self's. The small gap to MD-S2S is descriptive; it does not establish equivalence.
+At training seed 91021, DRCNet-Hybrid-RGS reaches 19.58~dB full-volume PSNR, 0.4035 SSIM, and 26.16~dB PSNR-ROI. Relative to Patch2Self at that seed, its PSNR-ROI is 0.65~dB higher and ROI MSE is 14\% lower; it trails MD-S2S by 0.18~dB PSNR-ROI. Its FA-MAE of 0.0363 is lower than Patch2Self's. The small gap to MD-S2S is descriptive; it does not establish equivalence.
 
-At the shared operating point, Restormer-Hybrid-RGS reaches 19.74~dB full-volume PSNR and 25.67~dB PSNR-ROI, with 0.0334 FA-MAE and \(8.27\times10^{-5}~\mathrm{mm^2/s}\) MD-MAE. It takes 78.7~s per target volume. At this shared setting it has lower PSNR-ROI but better FA-MAE than DRCNet-Hybrid-RGS; its best PSNR-ROI in the sweep occurs at a smaller subset size.
+Across three training seeds, DRCNet exceeds Patch2Self in PSNR-ROI in one and Restormer in two, so these runs do not support a general PSNR-ROI advantage. The smallest Restormer margin above Patch2Self is 0.03~dB. FA-MAE is lower than Patch2Self's in three of three DRCNet seeds and three of three Restormer seeds. Patch2Self's FA-MAE remains worse than that of the noisy input.
 
-The supervised runs use the corresponding backbones with noisy RGS inputs and clean D-Brain targets. Supervised DRCNet reaches 29.48~dB PSNR-ROI, a 3.32~dB gain over its self-supervised counterpart, and supervised Restormer reaches 27.08~dB, a 1.41~dB gain. Only supervised DRCNet improves the noisy input's MD-MAE in the main comparison (from 5.95 to 4.06 in units of \(10^{-5}~\mathrm{mm^2/s}\)). Supervised Restormer's MD-MAE of \(26.26\times10^{-5}~\mathrm{mm^2/s}\) is driven by the native reconstruction: 28,250 ROI voxels (5.6\%) have a DWI \(\le 0\), and those voxels account for 83.7\% of its MD error.
+At the shared operating point, Restormer-Hybrid-RGS reaches 19.74~dB full-volume PSNR and 25.67~dB PSNR-ROI, with 0.0334 FA-MAE and \(8.27\times10^{-5}~\mathrm{mm^2/s}\) MD-MAE. It takes 78.7~s per target volume. At this shared setting it has lower PSNR-ROI but better FA-MAE than DRCNet-Hybrid-RGS; at training seed 91021 its highest sweep PSNR-ROI occurs at a smaller subset size.
+
+These supervised reference runs also use one training seed. The supervised runs use the corresponding backbones with noisy RGS inputs and clean D-Brain targets. Supervised DRCNet reaches 29.48~dB PSNR-ROI, a 3.32~dB gain over its self-supervised counterpart, and supervised Restormer reaches 27.08~dB, a 1.41~dB gain. Only supervised DRCNet improves the noisy input's MD-MAE in the main comparison (from 5.95 to 4.06 in units of \(10^{-5}~\mathrm{mm^2/s}\)). Supervised Restormer's MD-MAE of \(26.26\times10^{-5}~\mathrm{mm^2/s}\) is driven by the native reconstruction: 28,250 ROI voxels (5.6\%) have a DWI \(\le 0\), and those voxels account for 83.7\% of its MD error.
 
 \begin{table}[ht]
   \centering
-  \caption{Main D-Brain comparison at $\sigma=0.10$. The unprocessed noisy input is the reference row for measuring improvement. Hybrid RGS uses $K=16$, and ROI errors use $\Omega_{\mathrm{ROI}}^{\mathrm{eval}}$. Time/vol.\ is measured inference time per target diffusion volume; dashes indicate unavailable measurements. Bold marks the best displayed value among the self-supervised denoisers. Italics denote clean-target supervised reference runs. Restormer supervised has an elevated MD-MAE from native DWI values \(\le 0\).}
+  \caption{Main D-Brain comparison at $\sigma=0.10$. The unprocessed noisy input is the reference row for measuring improvement. Hybrid RGS uses $K=16$, and ROI errors use $\Omega_{\mathrm{ROI}}^{\mathrm{eval}}$. Time/vol.\ is measured inference time per target diffusion volume; dashes indicate unavailable measurements. Bold marks the best displayed value among the self-supervised denoisers. Italics denote clean-target supervised reference runs. Restormer supervised has an elevated MD-MAE from native DWI values \(\le 0\). Hybrid RGS and supervised rows use training seed 91021.}
   \label{tab:main_comparison}
   \resizebox{\linewidth}{!}{%
   \small
@@ -832,16 +838,16 @@ Figure~\ref{fig:stanford_dwi} shows that the denoisers reduce granular noise rel
 Overall, the Stanford experiment supports the feasibility of Hybrid RGS beyond synthetic D-Brain corruption. The method can be trained directly on real scanner data, scales from $G=60$ to $G=150$ without architectural changes, and produces outputs suitable for qualitative FA/MD assessment. The main limitation is the absence of ground truth, which prevents claims of quantitative restoration accuracy. Future work should evaluate the same protocol on repeated acquisitions or test--retest datasets where one scan can serve as an approximate reference.
 
 \section{Discussion}
-Hybrid RGS limits the angular context processed in each sample while keeping the full acquisition available for repeated subset draws. At the primary seed, the PSNR-ROI gains over matched-budget sequential windows are compatible with more varied angular context helping denoising. Across three training seeds, the RGS advantage is not consistent across seeds. Subset size still matters and the best choice depends on the backbone and metric. FiLM can expose acquisition metadata to the model, but the measured changes do not support it as a default.
+Hybrid RGS limits the angular context processed in each sample while keeping the full acquisition available for repeated subset draws. At the primary seed, the PSNR-ROI gains over matched-budget sequential windows are compatible with more varied angular context helping denoising. Across three training seeds, the RGS advantage is not consistent across seeds. The \(K\) sweep uses one training seed per value, so it does not establish a preferred subset size. FiLM can expose acquisition metadata to the model, but the measured changes do not support it as a default.
 
-The independent lightweight CNNs show that the same objective works across backbones, with different quality and cost tradeoffs. Restormer-2D and baseline Restormer3D are approximately capacity matched, but also differ in training patch schedule. Restormer-2D leads in PSNR-ROI and SSIM-ROI at \(K=16\), whereas baseline Restormer3D has lower FA-MAE. Large Restormer3D recovers part of the baseline's image-domain deficit at \( 4.6\times \) the inference time, but neither SSIM-ROI nor MD-MAE is best in the dimensionality table. The best Restormer PSNR-ROI in the \(K\) sweep occurs at \(K=5\), so these findings remain specific to the shared operating point.
+The independent lightweight CNNs show that the same objective works across backbones, with different quality and cost tradeoffs. Restormer-2D and baseline Restormer3D are approximately capacity matched, but also differ in training patch schedule. Restormer-2D leads in PSNR-ROI and SSIM-ROI at \(K=16\), whereas baseline Restormer3D has lower FA-MAE. Large Restormer3D recovers part of the baseline's image-domain deficit at \( 4.6\times \) the inference time, but neither SSIM-ROI nor MD-MAE is best in the dimensionality table. At training seed 91021 the highest Restormer PSNR-ROI in the \(K\) sweep occurs at \(K=5\), so these findings remain specific to the shared operating point.
 
-At \(\sigma=0.10\), both Hybrid RGS backbones outperform Patch2Self in PSNR-ROI, but neither outperforms MD-S2S. MP-PCA again illustrates why image and tensor metrics must be interpreted separately: it has the lowest FA-MAE across the noise sweep, yet it worsens MD-MAE relative to the noisy input, as do the self-supervised denoisers in the sweep. The use of clean \(b=0\) images makes the D-Brain tensor comparison a controlled test of the DWI arm and does not represent acquisitions with noisy baseline images.
+At \(\sigma=0.10\), neither Hybrid RGS backbone exceeds Patch2Self in PSNR-ROI in every training seed, and neither reaches MD-S2S in any of those seeds. FA-MAE is lower than Patch2Self's in all three seeds for both backbones. MP-PCA again illustrates why image and tensor metrics must be interpreted separately: it has the lowest FA-MAE across the noise sweep, yet it worsens MD-MAE relative to the noisy input, as do the self-supervised denoisers in the sweep. The use of clean \(b=0\) images makes the D-Brain tensor comparison a controlled test of the DWI arm and does not represent acquisitions with noisy baseline images.
 
-The D-Brain evaluation uses one phantom, and the Stanford evaluation uses one subject without ground truth. The main tables use one training seed, and two further seeds show that the sequential-versus-RGS gap is not stable. These runs cannot establish between-subject variability, the reliability of differences of a few tenths of a decibel, or accuracy on clinical images. The approach does not explicitly correct Rician magnitude bias, and averaging full predictions can expose the target voxel at inference. Correlated scanner artifacts may also violate the noise-independence assumptions behind the masked loss. Repeated acquisitions, multiple subjects and seeds, and tractography or reader studies would help establish whether the observed gains translate to diffusion analysis.
+The D-Brain evaluation uses one phantom, and the Stanford evaluation uses one subject without ground truth. The main tables use one training seed. Two further seeds at \(K=16\) and \(\sigma=0.10\) show that neither the sequential-versus-RGS gap nor the PSNR-ROI ranking against Patch2Self is stable. The seed range includes a change of training GPU (Tesla T4 for seed 91021, NVIDIA L4 for the replicates). All of these runs use the same noise realization (seed 91021). These runs cannot establish between-subject variability, the reliability of differences of a few tenths of a decibel, or accuracy on clinical images. The approach does not explicitly correct Rician magnitude bias, and averaging full predictions can expose the target voxel at inference. Correlated scanner artifacts may also violate the noise-independence assumptions behind the masked loss. Repeated acquisitions, multiple subjects and seeds, and tractography or reader studies would help establish whether the observed gains translate to diffusion analysis.
 
 \section{Conclusion}
-Hybrid RGS combines random angular context with target-channel masking in a self-supervised objective that transfers across slice-wise and volumetric backbones. At \(\sigma=0.10\), the DRCNet instance exceeds Patch2Self and approaches MD-S2S in PSNR-ROI (26.16 versus 26.34~dB) with 16 rather than 60 volumes per sample. This ranking does not hold uniformly across noise levels: at \(\sigma=0.15\), DRCNet scores 21.05~dB versus Patch2Self's 21.61~dB. At the primary seed, random sampling improves PSNR-ROI over sequential windows for both tested backbones at equal inference budget, but the RGS advantage is not consistent across seeds. Restormer-2D improves ROI image fidelity at \(K=16\) without improving FA-MAE; larger 3D capacity trades cost for PSNR-ROI without a uniform tensor-domain benefit. FiLM does not deliver a consistent improvement. The Stanford experiment demonstrates feasibility with a larger shell, while the D-Brain results motivate separate image-domain and tensor-domain validation.
+Hybrid RGS combines random angular context with target-channel masking in a self-supervised objective that transfers across slice-wise and volumetric backbones. At \(\sigma=0.10\), DRCNet-Hybrid-RGS spans 24.69--26.16~dB PSNR-ROI over three training seeds and exceeds Patch2Self in one of them, with 16 rather than 60 volumes per sample. Neither Hybrid RGS backbone reaches MD-S2S (26.34~dB) in any seed. At training seed 91021 this ranking does not hold uniformly across noise levels: at \(\sigma=0.15\), DRCNet scores 21.05~dB versus Patch2Self's 21.61~dB. At the primary seed, random sampling improves PSNR-ROI over sequential windows for both tested backbones at equal inference budget, but the RGS advantage is not consistent across seeds. At the primary seed, Restormer-2D improves ROI image fidelity at \(K=16\) without improving FA-MAE; larger 3D capacity trades cost for PSNR-ROI without a uniform tensor-domain benefit. FiLM does not deliver a consistent improvement. The Stanford experiment demonstrates feasibility with a larger shell, while the D-Brain results motivate separate image-domain and tensor-domain validation.
 
 \section*{Declaration of Competing Interest}
 The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.

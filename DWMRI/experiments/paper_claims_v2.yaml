@@ -1,8 +1,9 @@
 # Each placeholder is resolved from dbrain_v2_table.csv (or edge_report.json for
-# interior_gain). For differences, list the minuend first. Units match the paper.
+# interior_gain). Seed operations read seed_replicates.csv and seed_registry.jsonl.
+# For differences, list the minuend first. Units match the paper.
 objective_intro:
   fragment: >-
-    At \(\sigma=0.10\), DRCNet and Restormer Hybrid RGS reach ${drc} and ${rest}~dB PSNR-ROI, respectively, versus ${p2s}~dB for Patch2Self and ${mds}~dB for MD-S2S.
+    At \(\sigma=0.10\) and training seed 91021, DRCNet and Restormer Hybrid RGS reach ${drc} and ${rest}~dB PSNR-ROI, respectively, versus ${p2s}~dB for Patch2Self and ${mds}~dB for MD-S2S.
   values:
     drc: [value, psnr_roi, drcnet_rgs_k16_s010]
     rest: [value, psnr_roi, restormer_rgs_k16_s010]
@@ -70,7 +71,7 @@ k_series:
     r30: [value, psnr_roi, restormer_rgs_k30]
 k_tradeoff:
   fragment: >-
-    Inference takes ${d_min}--${d_max}~s per volume for DRCNet and ${r_min}--${r_max}~s for Restormer. We retain \(K=16\) for cross-model comparisons because it minimizes FA-MAE for both backbones and maximizes DRCNet PSNR-ROI. Restormer peaks in PSNR-ROI at \(K=${r_k}\), ${r_gain}~dB above its \(K=16\) result.
+    Inference takes ${d_min}--${d_max}~s per volume for DRCNet and ${r_min}--${r_max}~s for Restormer. We keep \(K=16\) as the shared operating point. At the primary seed it gives the lowest FA-MAE for both backbones and the highest DRCNet PSNR-ROI, whereas Restormer peaks at \(K=${r_k}\), ${r_gain}~dB higher. The sweep has one training seed per \(K\). At \(K=16\), PSNR-ROI varies by ${d_seed}~dB across DRCNet seeds, against ${d_sweep}~dB over its whole sweep; for Restormer the values are ${r_seed} and ${r_sweep}~dB. The sweep therefore does not establish an optimal \(K\).
   values:
     d_min: [value, sec_per_volume, drcnet_rgs_k5]
     d_max: [value, sec_per_volume, drcnet_rgs_k30]
@@ -78,6 +79,10 @@ k_tradeoff:
     r_max: [value, sec_per_volume, restormer_rgs_k30]
     r_k: [peak_k, psnr_roi, Restormer]
     r_gain: [delta, psnr_roi, restormer_rgs_k5, restormer_rgs_k16_s010]
+    d_seed: [seed_spread, psnr_roi, DRCNet]
+    d_sweep: [sweep_spread, psnr_roi, DRCNet]
+    r_seed: [seed_spread, psnr_roi, Restormer]
+    r_sweep: [sweep_spread, psnr_roi, Restormer]
 generic_2d:
   fragment: >-
     Plain-CNN-2D reaches ${plain}~dB PSNR-ROI, but its FA-MAE (${plain_fa}) is worse than that of the noisy input (${noisy_fa}). Res-CNN-2D reaches ${res}~dB PSNR-ROI and has the lowest MD-MAE in this table (\(${res_md}\times10^{-5}~\mathrm{mm^2/s}\)).
@@ -131,12 +136,18 @@ noise_endpoints:
     gap: [delta, psnr_roi, mppca_s020, mds2s_s020]
 noise_low:
   fragment: >-
-    At \(\sigma=0.05\), Restormer (${rest}~dB) scores higher in PSNR-ROI than Patch2Self (${p2s}~dB), while DRCNet (${drc}~dB) does not. Restormer also has lower FA-MAE than DRCNet, but only MP-PCA improves on the noisy input's FA-MAE of ${noisy}.
+    At \(\sigma=0.05\) and training seed 91021, Restormer (${rest}~dB) scores higher in PSNR-ROI than Patch2Self (${p2s}~dB), while DRCNet (${drc}~dB) does not. Restormer also has lower FA-MAE than DRCNet, but only MP-PCA improves on the noisy input's FA-MAE of ${noisy}.
   values:
     drc: [value, psnr_roi, drcnet_rgs_k16_s005]
     rest: [value, psnr_roi, restormer_rgs_k16_s005]
     p2s: [value, psnr_roi, p2s_s005]
     noisy: [value, fa_mae, noisy_s005]
+noise_seeds:
+  fragment: >-
+    Seed replicates exist only at \(\sigma=0.10\). At that level Restormer PSNR-ROI spans ${spread}~dB across three training seeds. The ${margin}~dB Restormer margin over Patch2Self at \(\sigma=0.05\) is smaller than that range, so these single-seed rankings are descriptive.
+  values:
+    spread: [seed_spread, psnr_roi, Restormer]
+    margin: [delta, psnr_roi, restormer_rgs_k16_s005, p2s_s005]
 noise_high:
   fragment: >-
     At \(\sigma=0.15\), DRCNet reaches ${d15}~dB PSNR-ROI, below MP-PCA (${mp15}~dB), MD-S2S (${mds15}~dB), and Patch2Self (${p15}~dB). At \(\sigma=0.20\), MD-S2S (${mds20}~dB) and Restormer (${r20}~dB) both exceed DRCNet (${d20}~dB), which is practically tied with Patch2Self (${p20}~dB).
@@ -170,9 +181,15 @@ film_restormer:
     roi: [delta, psnr_roi, restormer_film_k16, restormer_rgs_k16_s010]
     fa: [relative, fa_mae, restormer_film_k16, restormer_rgs_k16_s010]
     md: [reduction_1dp, md_mae_mm2_s, restormer_film_k16, restormer_rgs_k16_s010]
+film_seeds:
+  fragment: >-
+    Each FiLM comparison uses one training seed. The ${drop}~dB DRCNet PSNR-ROI drop is smaller than the ${spread}~dB range of the unconditioned DRCNet run across three training seeds, so the FiLM effects are descriptive.
+  values:
+    drop: [delta, psnr_roi, drcnet_rgs_k16_s010, drcnet_film_k16]
+    spread: [seed_spread, psnr_roi, DRCNet]
 main_k:
   fragment: >-
-    DRCNet peaks at \(K=${d_k}\) with ${d_psnr}~dB PSNR-ROI, whereas Restormer peaks at \(K=${r_k}\) with ${r_psnr}~dB and ${r_fa} FA-MAE.
+    At training seed 91021, DRCNet reaches its highest sweep PSNR-ROI at \(K=${d_k}\) (${d_psnr}~dB), whereas Restormer reaches its highest at \(K=${r_k}\) (${r_psnr}~dB, ${r_fa} FA-MAE). The sweep uses one training seed per \(K\).
   values:
     d_k: [peak_k, psnr_roi, DRCNet]
     r_k: [peak_k, psnr_roi, Restormer]
@@ -192,7 +209,7 @@ main_baselines:
     m_fa: [value, fa_mae, mds2s_s010]
 main_drcnet:
   fragment: >-
-    DRCNet-Hybrid-RGS reaches ${psnr}~dB full-volume PSNR, ${ssim} SSIM, and ${roi}~dB PSNR-ROI. Relative to Patch2Self, its PSNR-ROI is ${gain}~dB higher and ROI MSE is ${mse}\% lower; it trails MD-S2S by ${gap}~dB PSNR-ROI. Its FA-MAE of ${fa} is lower than Patch2Self's.
+    At training seed 91021, DRCNet-Hybrid-RGS reaches ${psnr}~dB full-volume PSNR, ${ssim} SSIM, and ${roi}~dB PSNR-ROI. Relative to Patch2Self at that seed, its PSNR-ROI is ${gain}~dB higher and ROI MSE is ${mse}\% lower; it trails MD-S2S by ${gap}~dB PSNR-ROI. Its FA-MAE of ${fa} is lower than Patch2Self's.
   values:
     psnr: [value, psnr, drcnet_rgs_k16_s010]
     ssim: [value, ssim, drcnet_rgs_k16_s010]
@@ -201,6 +218,21 @@ main_drcnet:
     mse: [reduction, mse_roi, drcnet_rgs_k16_s010, p2s_s010]
     gap: [delta, psnr_roi, mds2s_s010, drcnet_rgs_k16_s010]
     fa: [value, fa_mae, drcnet_rgs_k16_s010]
+seed_main:
+  fragment: >-
+    Across three training seeds, DRCNet exceeds Patch2Self in PSNR-ROI in ${d_win} and Restormer in ${r_win}, so these runs do not support a general PSNR-ROI advantage. The smallest Restormer margin above Patch2Self is 0.03~dB. FA-MAE is lower than Patch2Self's in ${d_fa} of three DRCNet seeds and ${r_fa} of three Restormer seeds. Patch2Self's FA-MAE remains worse than that of the noisy input.
+  values:
+    d_win: [seed_wins, psnr_roi, DRCNet, p2s_s010]
+    r_win: [seed_wins, psnr_roi, Restormer, p2s_s010]
+    d_fa: [seed_wins, fa_mae, DRCNet, p2s_s010]
+    r_fa: [seed_wins, fa_mae, Restormer, p2s_s010]
+dimensionality_seeds:
+  fragment: >-
+    Each row of Table~\ref{tab:3d_vs_2d} is one training seed. The Restormer-2D and large Restormer3D margins over baseline Restormer3D (${g2} and ${gl}~dB) are smaller than that baseline's ${spread}~dB range across three seeds, so they are descriptive.
+  values:
+    g2: [delta, psnr_roi, restormer_2d_k16, restormer_rgs_k16_s010]
+    gl: [delta, psnr_roi, restormer3d_large_k16, restormer_rgs_k16_s010]
+    spread: [seed_spread, psnr_roi, Restormer]
 main_restormer:
   fragment: >-
     At the shared operating point, Restormer-Hybrid-RGS reaches ${psnr}~dB full-volume PSNR and ${roi}~dB PSNR-ROI, with ${fa} FA-MAE and \(${md}\times10^{-5}~\mathrm{mm^2/s}\) MD-MAE. It takes ${time}~s per target volume.
@@ -223,17 +255,16 @@ main_supervised:
     rmd: [value, md_mae_mm2_s, restormer_supervised_s010]
 abstract_primary:
   fragment: >-
-    At \(\sigma=0.10\), DRCNet-Hybrid-RGS reaches ${drc}~dB PSNR-ROI, above Patch2Self (${p2s}~dB) and near MD-S2S (${mds}~dB), using 16 rather than 60 input volumes per sample.
+    At \(\sigma=0.10\), DRCNet-Hybrid-RGS spans ${d_lo}--${d_hi}~dB PSNR-ROI over three training seeds and exceeds Patch2Self (${p2s}~dB) in ${d_win} of them; Restormer-Hybrid-RGS spans ${r_lo}--${r_hi}~dB and exceeds it in ${r_win}. Neither reaches MD-S2S (${mds}~dB) in any seed. FA-MAE is lower than Patch2Self's in all three seeds for both backbones. Hybrid RGS uses 16 rather than 60 input volumes per sample.
   values:
-    drc: [value, psnr_roi, drcnet_rgs_k16_s010]
+    d_lo: [seed_min, psnr_roi, DRCNet]
+    d_hi: [seed_max, psnr_roi, DRCNet]
     p2s: [value, psnr_roi, p2s_s010]
+    d_win: [seed_wins, psnr_roi, DRCNet, p2s_s010]
+    r_lo: [seed_min, psnr_roi, Restormer]
+    r_hi: [seed_max, psnr_roi, Restormer]
+    r_win: [seed_wins, psnr_roi, Restormer, p2s_s010]
     mds: [value, psnr_roi, mds2s_s010]
-abstract_rest:
-  fragment: >-
-    Restormer reaches its best PSNR-ROI at \(K=${k}\) (${psnr}~dB).
-  values:
-    k: [peak_k, psnr_roi, Restormer]
-    psnr: [value, psnr_roi, restormer_rgs_k5]
 abstract_sampling:
   fragment: >-
     At the primary seed, random sampling improves PSNR-ROI over sequential windows by approximately \(${drc}\)--\(${rest}\)~dB at matched inference budget, but the RGS advantage is not consistent across seeds.
@@ -242,7 +273,7 @@ abstract_sampling:
     rest: [delta_1dp, psnr_roi, restormer_rgs_k16_s010, restormer_seq_k16]
 abstract_large:
   fragment: >-
-    The large volumetric model improves PSNR-ROI over the baseline at about \(${cost}\times\) the inference cost, without the best SSIM-ROI or MD-MAE in the architecture comparison.
+    At the primary seed, the large volumetric model improves PSNR-ROI over the baseline at about \(${cost}\times\) the inference cost, without the best SSIM-ROI or MD-MAE in the architecture comparison.
   values:
     cost: [ratio, sec_per_volume, restormer3d_large_k16, restormer_rgs_k16_s010]
 intro_sampling:
@@ -256,15 +287,21 @@ discussion_large:
     Large Restormer3D recovers part of the baseline's image-domain deficit at \( ${cost}\times \) the inference time, but neither SSIM-ROI nor MD-MAE is best in the dimensionality table.
   values:
     cost: [ratio, sec_per_volume, restormer3d_large_k16, restormer_rgs_k16_s010]
+discussion_p2s:
+  fragment: >-
+    At \(\sigma=0.10\), neither Hybrid RGS backbone exceeds Patch2Self in PSNR-ROI in every training seed, and neither reaches MD-S2S in any of those seeds. FA-MAE is lower than Patch2Self's in all three seeds for both backbones.
+  values: {}
 conclusion_primary:
   fragment: >-
-    At \(\sigma=0.10\), the DRCNet instance exceeds Patch2Self and approaches MD-S2S in PSNR-ROI (${drc} versus ${mds}~dB) with 16 rather than 60 volumes per sample.
+    At \(\sigma=0.10\), DRCNet-Hybrid-RGS spans ${d_lo}--${d_hi}~dB PSNR-ROI over three training seeds and exceeds Patch2Self in ${d_win} of them, with 16 rather than 60 volumes per sample. Neither Hybrid RGS backbone reaches MD-S2S (${mds}~dB) in any seed.
   values:
-    drc: [value, psnr_roi, drcnet_rgs_k16_s010]
+    d_lo: [seed_min, psnr_roi, DRCNet]
+    d_hi: [seed_max, psnr_roi, DRCNet]
+    d_win: [seed_wins, psnr_roi, DRCNet, p2s_s010]
     mds: [value, psnr_roi, mds2s_s010]
 conclusion_noise:
   fragment: >-
-    This ranking does not hold uniformly across noise levels: at \(\sigma=0.15\), DRCNet scores ${drc}~dB versus Patch2Self's ${p2s}~dB.
+    At training seed 91021 this ranking does not hold uniformly across noise levels: at \(\sigma=0.15\), DRCNet scores ${drc}~dB versus Patch2Self's ${p2s}~dB.
   values:
     drc: [value, psnr_roi, drcnet_rgs_k16_s015]
     p2s: [value, psnr_roi, p2s_s015]
