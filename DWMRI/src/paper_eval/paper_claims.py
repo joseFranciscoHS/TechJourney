@@ -3,7 +3,7 @@
 import csv
 import json
 import math
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from string import Template
 
 import yaml
@@ -22,14 +22,36 @@ from paper_eval.paper_tables import (
 CLAIMS = ROOT / "experiments" / "paper_claims_v2.yaml"
 SEED_CSV = RESULTS / "seed_replicates.csv"
 SEED_REGISTRY = RESULTS / "seed_registry.jsonl"
+BIAS_REPORT = RESULTS / "intensity_bias.json"
+SSIM_REPORT = RESULTS / "ssim_mask_split.json"
 PRIMARY_SEED = "91021"  # training seed of every row in dbrain_v2_table.csv
-COUNT_WORDS = ("zero", "one", "two", "three")
+COUNT_WORDS = ("zero", "one", "two", "three", "four", "five", "six")
 SEED_OPS = {
     "seed_min",
     "seed_max",
     "seed_spread",
     "seed_wins",
     "sweep_spread",
+}
+RUN_FORMATS = {
+    "bias": (4, 1),
+    "excess_bias": (4, 1),
+    "bias_share": (0, 100),
+    "ssim_roi": (4, 1),
+    "ssim_in_mask": (4, 1),
+}
+LOWER_IS_BETTER = {"mse_roi", "error_variance"}
+RUN_OPS = {
+    "run_value",
+    "run_min",
+    "run_max",
+    "run_above_floor",
+    "pair_wins",
+    "pair_gain_min",
+    "pair_gain_max",
+    "lost_pairs",
+    "lost_bias_pct",
+    "outside_mask_pct",
 }
 
 
@@ -64,6 +86,105 @@ def load_seed_runs(table, seeds_csv=SEED_CSV, registry=SEED_REGISTRY):
     if any(len(v) != 3 for metrics in runs.values() for v in metrics.values()):
         raise ValueError("replicates_need_three_seeds")
     return runs
+
+
+def load_run_report(table, bias=BIAS_REPORT, ssim=SSIM_REPORT):
+    """The 12 seed runs and 5 references, with bias and split SSIM per id."""
+    docs = [
+        json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
+        for path in (bias, ssim)
+    ]
+    protocol = [(d["sigma"], d["noise_seed"], d["roi_voxels"]) for d in docs]
+    if protocol[0] != protocol[1]:
+        raise ValueError(f"run_protocol_mismatch {protocol}")
+    split = {row["id"]: row for row in docs[1]["runs"]}
+    if len(split) != 12 or split.keys() != {row["id"] for row in docs[0]["runs"]}:
+        raise ValueError("run_ids_mismatch")
+    rows = {row["id"]: dict(row) for row in docs[0]["references"] + docs[0]["runs"]}
+    for row_id, row in rows.items():
+        if row_id in table and int(table[row_id]["roi_voxels"]) != protocol[0][2]:
+            raise ValueError(f"run_roi_mismatch {row_id}")
+        row["error_variance"] = row["mse_roi"] - row["bias"] ** 2
+    for row_id, row in split.items():
+        if row["ssim_roi"] != rows[row_id]["ssim_roi"]:
+            raise ValueError(f"run_ssim_mismatch {row_id}")
+        rows[row_id]["ssim_in_mask"] = row["ssim_in_mask"]
+    return {"rows": rows, "outside_pct": docs[1]["outside_mask_pct"]}
+
+
+def run_pairs(rows):
+    """(rgs, sequential) per backbone and training seed. Gains are rgs - sequential."""
+    by_key = {
+        (r["backbone"], r["seed"], r["sampling"]): r
+        for r in rows.values()
+        if "sampling" in r
+    }
+    pairs = [
+        (row, by_key[name, seed, "sequential"])
+        for (name, seed, mode), row in by_key.items()
+        if mode == "rgs"
+    ]
+    if len(pairs) != 6:
+        raise ValueError(f"run_pairs {len(pairs)}")
+    return pairs
+
+
+def _seed_runs(rows):
+    chosen = [row for row in rows.values() if "sampling" in row]
+    if len(chosen) != 12:
+        raise ValueError(f"run_rows {len(chosen)}")
+    return chosen
+
+
+def _format_run(metric, value):
+    digits, scale = RUN_FORMATS[metric]
+    text = fmt(value, digits, scale)
+    if metric == "bias" and Decimal(text) > 0:
+        return "+" + text
+    return text
+
+
+def _resolve_run(spec, report):
+    operation, metric, *ids = spec
+    rows = report["rows"]
+    if operation == "outside_mask_pct":
+        return fmt(report["outside_pct"], 0)
+    if operation == "run_value":
+        (row_id,) = ids
+        return _format_run(metric, rows[row_id][metric])
+    if operation in {"run_min", "run_max", "run_above_floor"}:
+        chosen = [rows[row_id] for row_id in ids] if ids else _seed_runs(rows)
+        if operation == "run_above_floor":
+            return COUNT_WORDS[sum(row["excess_bias"] > 0 for row in chosen)]
+        pick = min if operation == "run_min" else max
+        return _format_run(metric, pick(row[metric] for row in chosen))
+    pairs = run_pairs(rows)
+    if operation == "pair_wins":
+        wins = sum(
+            (rgs[metric] < seq[metric])
+            if metric in LOWER_IS_BETTER
+            else (rgs[metric] > seq[metric])
+            for rgs, seq in pairs
+        )
+        return COUNT_WORDS[wins]
+    if operation in {"pair_gain_min", "pair_gain_max"}:
+        gains = [rgs[metric] - seq[metric] for rgs, seq in pairs]
+        pick = min if operation == "pair_gain_min" else max
+        return _format_run(metric, pick(gains))
+    lost = [(rgs, seq) for rgs, seq in pairs if rgs["mse_roi"] > seq["mse_roi"]]
+    if operation == "lost_pairs":
+        return COUNT_WORDS[len(lost)]
+    if operation == "lost_bias_pct":
+        if not lost:
+            raise ValueError("lost_pairs_empty")
+        shares = [
+            100
+            * (rgs["bias"] ** 2 - seq["bias"] ** 2)
+            / (rgs["mse_roi"] - seq["mse_roi"])
+            for rgs, seq in lost
+        ]
+        return str(min(shares).quantize(Decimal(1), ROUND_FLOOR))
+    raise ValueError(f"Unknown claim operation: {operation}")
 
 
 def _resolve(spec, table, edges, crop_voxels, seeds=None):
@@ -150,6 +271,7 @@ def render_claims(table, path=CLAIMS):
     )
     crop_voxels = math.prod(inventory["reference"]["crop"])
     seeds = load_seed_runs(table)
+    runs = load_run_report(table)
     rendered = {}
     for key, claim in claims.items():
         fragment = Template(claim["fragment"])
@@ -163,7 +285,11 @@ def render_claims(table, path=CLAIMS):
             raise ValueError(f"Claim {key} has unmatched placeholders")
         rendered[key] = fragment.substitute(
             {
-                name: _resolve(spec, table, edges, crop_voxels, seeds)
+                name: (
+                    _resolve_run(spec, runs)
+                    if spec[0] in RUN_OPS
+                    else _resolve(spec, table, edges, crop_voxels, seeds)
+                )
                 for name, spec in fields.items()
             }
         )

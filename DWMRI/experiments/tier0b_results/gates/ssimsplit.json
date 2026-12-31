@@ -1,0 +1,88 @@
+{
+  "stage": "ssimsplit",
+  "utc": "2026-12-31T17:08:08Z",
+  "git_head": "a0dca8a2c031fdc997a98d7e664815e94185ec85",
+  "checks": [
+    {
+      "row": "drcnet_rgs_k16_s010",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
+    },
+    {
+      "row": "drcnet_rgs_k16_s010_seed91031",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "5.96e-08"
+    },
+    {
+      "row": "drcnet_rgs_k16_s010_seed91041",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "0.00e+00"
+    },
+    {
+      "row": "drcnet_seq_k16",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "5.96e-08"
+    },
+    {
+      "row": "drcnet_seq_k16_seed91031",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
+    },
+    {
+      "row": "drcnet_seq_k16_seed91041",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "5.96e-08"
+    },
+    {
+      "row": "restormer_rgs_k16_s010",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
+    },
+    {
+      "row": "restormer_rgs_k16_s010_seed91031",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
+    },
+    {
+      "row": "restormer_rgs_k16_s010_seed91041",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "5.96e-08"
+    },
+    {
+      "row": "restormer_seq_k16",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "5.96e-08"
+    },
+    {
+      "row": "restormer_seq_k16_seed91031",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
+    },
+    {
+      "row": "restormer_seq_k16_seed91041",
+      "name": "ssim_roi_matches",
+      "level": "PASS",
+      "detail": "2.98e-08"
+    }
+  ],
+  "counts": {
+    "PASS": 12,
+    "WARN": 0,
+    "FAIL": 0
+  },
+  "gpu_hours": 0.0,
+  "failed_attempt_hours": 0.0,
+  "flagged_rows": [],
+  "report": "/Users/francisco/Documents/TechJourney/TechJourney/DWMRI/tmp/tier0b/ssim_mask_split.json"
+}

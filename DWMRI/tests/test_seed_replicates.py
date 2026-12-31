@@ -129,3 +129,63 @@ def test_seed_table_matches_csv():
         gain_tex = f"$-{abs(gain)}$" if gain < 0 else f"{gain}"
         line = f"{row['backbone']} & {row['seed']} & {rgs} & {seq} & {gain_tex}"
         assert line in block, line
+
+
+def _signed(value, digits):
+    from decimal import ROUND_HALF_UP, Decimal
+
+    quantized = Decimal(str(value)).quantize(Decimal(1).scaleb(-digits), ROUND_HALF_UP)
+    text = f"{abs(quantized):.{digits}f}"
+    return f"+{text}" if quantized > 0 else f"-{text}" if quantized < 0 else text
+
+
+def test_seed_table_matches_reports():
+    import json
+    from decimal import ROUND_HALF_UP, Decimal
+
+    results = ROOT / "experiments" / "tier0b_results"
+    bias = {
+        row["id"]: row
+        for row in json.loads(
+            (results / "intensity_bias.json").read_text(encoding="utf-8")
+        )["runs"]
+    }
+    split = {
+        row["id"]: row
+        for row in json.loads(
+            (results / "ssim_mask_split.json").read_text(encoding="utf-8")
+        )["runs"]
+    }
+    tex = (ROOT / "paper" / "Sepulveda_dwmri_restormer.tex").read_text()
+    block = tex.split(r"\label{tab:seed_replicates}", 1)[1].split(r"\end{tabular}", 1)[
+        0
+    ]
+    import csv
+
+    rows = list(
+        csv.DictReader((results / "seed_replicates.csv").open(encoding="utf-8"))
+    )
+    assert len(rows) == 6
+    for row in rows:
+        backbone, seed = row["backbone"], int(row["seed"])
+        prefix = "drcnet" if backbone == "DRCNet" else "restormer"
+        rgs_id = (
+            f"{prefix}_rgs_k16_s010"
+            if seed == 91021
+            else f"{prefix}_rgs_k16_s010_seed{seed}"
+        )
+        seq_id = (
+            f"{prefix}_seq_k16" if seed == 91021 else f"{prefix}_seq_k16_seed{seed}"
+        )
+        rgs = Decimal(row["rgs_psnr_roi"]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        seq = Decimal(row["seq_psnr_roi"]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        gain = Decimal(row["gain"]).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        gain_tex = f"$-{abs(gain)}$" if gain < 0 else f"{gain}"
+        crop = split[rgs_id]["ssim_roi"] - split[seq_id]["ssim_roi"]
+        mask = split[rgs_id]["ssim_in_mask"] - split[seq_id]["ssim_in_mask"]
+        line = (
+            f"{backbone} & {seed} & {rgs} & {seq} & {gain_tex} & "
+            f"${_signed(bias[rgs_id]['bias'], 4)}$ & ${_signed(bias[seq_id]['bias'], 4)}$ & "
+            f"${_signed(crop, 4)}$ & ${_signed(mask, 4)}$"
+        )
+        assert line in block, line

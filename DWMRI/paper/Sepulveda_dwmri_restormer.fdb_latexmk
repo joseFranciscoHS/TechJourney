@@ -1,12 +1,12 @@
 # Fdb version 3
-["bibtex Sepulveda_dwmri_restormer"] 1798682134 "Sepulveda_dwmri_restormer.aux" "Sepulveda_dwmri_restormer.bbl" "Sepulveda_dwmri_restormer" 1798682143
+["bibtex Sepulveda_dwmri_restormer"] 1798737094 "Sepulveda_dwmri_restormer.aux" "Sepulveda_dwmri_restormer.bbl" "Sepulveda_dwmri_restormer" 1798737104
   "/usr/local/texlive/2022/texmf-dist/bibtex/bst/elsarticle/elsarticle-num.bst" 1606256092 29462 43db4fe246825ec69ed81b2463c17f04 ""
-  "Sepulveda_dwmri_restormer.aux" 1798682143 32186 5bc11e3eb1356c3a756a30b4f5418b02 "pdflatex"
+  "Sepulveda_dwmri_restormer.aux" 1798737103 32442 94c5f03bf27a3f95c757ea950564ce84 "pdflatex"
   "references.bib" 1798510741 6704 9df8f221011802eed6bbee9895a6f07f ""
   (generated)
   "Sepulveda_dwmri_restormer.bbl"
   "Sepulveda_dwmri_restormer.blg"
-["pdflatex"] 1798682134 "Sepulveda_dwmri_restormer.tex" "Sepulveda_dwmri_restormer.pdf" "Sepulveda_dwmri_restormer" 1798682143
+["pdflatex"] 1798737094 "Sepulveda_dwmri_restormer.tex" "Sepulveda_dwmri_restormer.pdf" "Sepulveda_dwmri_restormer" 1798737104
   "/usr/local/texlive/2022/texmf-dist/fonts/enc/dvips/cm-super/cm-super-ts1.enc" 1136849721 2900 1537cc8184ad1792082cd229ecc269f4 ""
   "/usr/local/texlive/2022/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/local/texlive/2022/texmf-dist/fonts/tfm/jknappen/ec/tcrm1200.tfm" 1136768653 1536 74b7293ec3713bb7fdca8dd1bd1f469c ""
@@ -211,11 +211,11 @@
   "/usr/local/texlive/2022/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1647878959 4410336 7d30a02e9fa9a16d7d1f8d037ba69641 ""
   "/usr/local/texlive/2022/texmf-var/web2c/pdftex/pdflatex.fmt" 1675308977 2826439 5e5a7156ab611994ae4c65849ce494fb ""
   "/usr/local/texlive/2022/texmf.cnf" 1647878952 577 209b46be99c9075fd74d4c0369380e8c ""
-  "Sepulveda_dwmri_restormer.aux" 1798682143 32186 5bc11e3eb1356c3a756a30b4f5418b02 "pdflatex"
-  "Sepulveda_dwmri_restormer.bbl" 1798682134 5074 60f7f079fd4a5ae09787a10d095ed4fd "bibtex Sepulveda_dwmri_restormer"
-  "Sepulveda_dwmri_restormer.out" 1798682143 5578 6c91b8f7f99dfe22b91d6f4e433aa588 "pdflatex"
+  "Sepulveda_dwmri_restormer.aux" 1798737103 32442 94c5f03bf27a3f95c757ea950564ce84 "pdflatex"
+  "Sepulveda_dwmri_restormer.bbl" 1798737094 5074 60f7f079fd4a5ae09787a10d095ed4fd "bibtex Sepulveda_dwmri_restormer"
+  "Sepulveda_dwmri_restormer.out" 1798737103 5578 6c91b8f7f99dfe22b91d6f4e433aa588 "pdflatex"
   "Sepulveda_dwmri_restormer.spl" 0 -1 0 "pdflatex"
-  "Sepulveda_dwmri_restormer.tex" 1798682091 100760 9e1fae9b48e3f31e964b26cf568ba365 ""
+  "Sepulveda_dwmri_restormer.tex" 1798737062 103390 b3688ed4575fdf562e1524296232ce2d ""
   "figures/accuracy_cost_pareto.png" 1798510946 129578 4d158230239e7081ef91342253be9586 ""
   "figures/dbrain_fa_md_preservation.png" 1798514940 1138060 1e9d78849907d566a7be4caf47031568 ""
   "figures/dbrain_per_gradient_psnr.png" 1798510913 96353 35dd0226349868a99ed0ed41bd5a8e9b ""

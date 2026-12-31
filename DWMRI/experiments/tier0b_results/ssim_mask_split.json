@@ -1,0 +1,141 @@
+{
+  "definition": "ssim_roi is the published SSIM-ROI on the ROI bounding-box crop; ssim_in_mask and ssim_out_mask average the same SSIM map over voxels centered inside or outside Omega_ROI^eval; outside_mask_pct is the share of crop voxels outside the mask",
+  "sigma": 0.1,
+  "noise_seed": 91021,
+  "roi_voxels": 506452,
+  "outside_mask_pct": 61.11776483883647,
+  "runs": [
+    {
+      "backbone": "DRCNet",
+      "sampling": "rgs",
+      "seed": 91021,
+      "id": "drcnet_rgs_k16_s010",
+      "ssim_roi": 0.486118882894516,
+      "ssim_in_mask": 0.9179584383964539,
+      "ssim_out_mask": 0.11787231266498566,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "DRCNet",
+      "sampling": "rgs",
+      "seed": 91031,
+      "id": "drcnet_rgs_k16_s010_seed91031",
+      "ssim_roi": 0.48185575008392334,
+      "ssim_in_mask": 0.9096857905387878,
+      "ssim_out_mask": 0.11702828109264374,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "DRCNet",
+      "sampling": "rgs",
+      "seed": 91041,
+      "id": "drcnet_rgs_k16_s010_seed91041",
+      "ssim_roi": 0.48480191826820374,
+      "ssim_in_mask": 0.9160233736038208,
+      "ssim_out_mask": 0.11708243191242218,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "DRCNet",
+      "sampling": "sequential",
+      "seed": 91021,
+      "id": "drcnet_seq_k16",
+      "ssim_roi": 0.48229023814201355,
+      "ssim_in_mask": 0.9099931716918945,
+      "ssim_out_mask": 0.11757104843854904,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "DRCNet",
+      "sampling": "sequential",
+      "seed": 91031,
+      "id": "drcnet_seq_k16_seed91031",
+      "ssim_roi": 0.4767155945301056,
+      "ssim_in_mask": 0.9001851677894592,
+      "ssim_out_mask": 0.1156064048409462,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "DRCNet",
+      "sampling": "sequential",
+      "seed": 91041,
+      "id": "drcnet_seq_k16_seed91041",
+      "ssim_roi": 0.4830356240272522,
+      "ssim_in_mask": 0.913045346736908,
+      "ssim_out_mask": 0.11634937673807144,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "Restormer",
+      "sampling": "rgs",
+      "seed": 91021,
+      "id": "restormer_rgs_k16_s010",
+      "ssim_roi": 0.4904156029224396,
+      "ssim_in_mask": 0.9239312410354614,
+      "ssim_out_mask": 0.12073979526758194,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "Restormer",
+      "sampling": "rgs",
+      "seed": 91031,
+      "id": "restormer_rgs_k16_s010_seed91031",
+      "ssim_roi": 0.4903712272644043,
+      "ssim_in_mask": 0.9170718789100647,
+      "ssim_out_mask": 0.1265067160129547,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "Restormer",
+      "sampling": "rgs",
+      "seed": 91041,
+      "id": "restormer_rgs_k16_s010_seed91041",
+      "ssim_roi": 0.49078369140625,
+      "ssim_in_mask": 0.9159539341926575,
+      "ssim_out_mask": 0.12822437286376953,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "Restormer",
+      "sampling": "sequential",
+      "seed": 91021,
+      "id": "restormer_seq_k16",
+      "ssim_roi": 0.48360490798950195,
+      "ssim_in_mask": 0.91361403465271,
+      "ssim_out_mask": 0.11691921949386597,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "Restormer",
+      "sampling": "sequential",
+      "seed": 91031,
+      "id": "restormer_seq_k16_seed91031",
+      "ssim_roi": 0.48825356364250183,
+      "ssim_in_mask": 0.9071115255355835,
+      "ssim_out_mask": 0.1310769021511078,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    },
+    {
+      "backbone": "Restormer",
+      "sampling": "sequential",
+      "seed": 91041,
+      "id": "restormer_seq_k16_seed91041",
+      "ssim_roi": 0.48750269412994385,
+      "ssim_in_mask": 0.9176934361457825,
+      "ssim_out_mask": 0.1206621527671814,
+      "n_in_mask": 505364,
+      "n_out_mask": 592636
+    }
+  ]
+}

@@ -6,7 +6,13 @@ from decimal import Decimal
 import numpy as np
 import pytest
 
-from paper_eval.paper_claims import _resolve, load_seed_runs, render_claims
+from paper_eval.paper_claims import (
+    _resolve,
+    _resolve_run,
+    load_run_report,
+    load_seed_runs,
+    render_claims,
+)
 from paper_eval.paper_tables import MAIN_IDS, SIGMA_METHODS, SIGMAS, TEX, load_table
 
 CROP_VOXELS = 128 * 128 * 96
@@ -388,6 +394,166 @@ def test_seed_facts():
     )
 
 
+def _synth_report():
+    """Six pairs. Only the last has higher RGS MSE, and 93.7% of that gap is bias."""
+    rows = {}
+    specs = (
+        ("DRCNet", 1, "0.10", "0.12", "0.02", "0.02", "0.50", "0.49", "0.90", "0.89"),
+        ("DRCNet", 2, "0.11", "0.13", "0.02", "0.02", "0.51", "0.50", "0.91", "0.90"),
+        ("DRCNet", 3, "0.12", "0.14", "0.02", "0.02", "0.52", "0.51", "0.92", "0.91"),
+        (
+            "Restormer",
+            1,
+            "0.10",
+            "0.12",
+            "0.03",
+            "0.02",
+            "0.53",
+            "0.52",
+            "0.93",
+            "0.92",
+        ),
+        (
+            "Restormer",
+            2,
+            "0.11",
+            "0.13",
+            "0.03",
+            "0.02",
+            "0.54",
+            "0.53",
+            "0.94",
+            "0.93",
+        ),
+        # bias**2 gap 0.00937 over MSE gap 0.01 → 93.7%, floored to 93
+        (
+            "Restormer",
+            3,
+            "0.21",
+            "0.20",
+            "0.098843",
+            "0.02",
+            "0.55",
+            "0.54",
+            "0.80",
+            "0.81",
+        ),
+    )
+    for name, seed, r_mse, s_mse, r_bias, s_bias, r_ssim, s_ssim, r_in, s_in in specs:
+        for sampling, mse, bias, ssim, inside in (
+            ("rgs", r_mse, r_bias, r_ssim, r_in),
+            ("sequential", s_mse, s_bias, s_ssim, s_in),
+        ):
+            row_id = f"{name}_{sampling}_{seed}"
+            rows[row_id] = {
+                "id": row_id,
+                "backbone": name,
+                "sampling": sampling,
+                "seed": seed,
+                "mse_roi": Decimal(mse),
+                "bias": Decimal(bias),
+                "excess_bias": Decimal(bias) - Decimal("0.02"),
+                "bias_share": Decimal(bias) ** 2 / Decimal(mse),
+                "ssim_roi": Decimal(ssim),
+                "ssim_in_mask": Decimal(inside),
+                "error_variance": Decimal(mse) - Decimal(bias) ** 2,
+            }
+    rows["noisy_s010"] = {
+        "id": "noisy_s010",
+        "bias": Decimal("0.0233"),
+        "bias_share": Decimal("0.054"),
+        "mse_roi": Decimal("0.01"),
+        "excess_bias": Decimal("0"),
+        "error_variance": Decimal("0.009"),
+    }
+    return {"rows": rows, "outside_pct": Decimal("61.12")}
+
+
+def test_run_operations():
+    report = _synth_report()
+    assert _resolve_run(["run_value", "bias", "noisy_s010"], report) == "+0.0233"
+    assert (
+        _resolve_run(["run_value", "excess_bias", "DRCNet_rgs_1"], report) == "0.0000"
+    )
+    assert _resolve_run(["pair_wins", "ssim_roi"], report) == "six"
+    assert _resolve_run(["pair_wins", "ssim_in_mask"], report) == "five"
+    assert _resolve_run(["pair_wins", "mse_roi"], report) == "five"
+    assert _resolve_run(["pair_wins", "error_variance"], report) == "five"
+    assert _resolve_run(["lost_pairs", "mse_roi"], report) == "one"
+    assert _resolve_run(["lost_bias_pct", "mse_roi"], report) == "93"
+    assert _resolve_run(["outside_mask_pct", "ssim_roi"], report) == "61"
+    assert _resolve_run(["pair_gain_min", "ssim_roi"], report) == "0.0100"
+    assert _resolve_run(["pair_gain_max", "ssim_roi"], report) == "0.0100"
+
+
+def _write_run_reports(tmp_path, *, drop=False, roi=506452, ssim_delta=Decimal("0")):
+    bias = json.loads(
+        (
+            TEX.parents[1] / "experiments" / "tier0b_results" / "intensity_bias.json"
+        ).read_text(encoding="utf-8")
+    )
+    ssim = json.loads(
+        (
+            TEX.parents[1] / "experiments" / "tier0b_results" / "ssim_mask_split.json"
+        ).read_text(encoding="utf-8")
+    )
+    if drop:
+        ssim["runs"] = ssim["runs"][1:]
+    ssim["roi_voxels"] = roi
+    if ssim_delta:
+        ssim["runs"][0]["ssim_roi"] = float(
+            Decimal(str(ssim["runs"][0]["ssim_roi"])) + ssim_delta
+        )
+    bias_path = tmp_path / "intensity_bias.json"
+    ssim_path = tmp_path / "ssim_mask_split.json"
+    bias_path.write_text(json.dumps(bias), encoding="utf-8")
+    ssim_path.write_text(json.dumps(ssim), encoding="utf-8")
+    return bias_path, ssim_path
+
+
+def test_run_report_rejects_bad_input(tmp_path):
+    table = load_table()
+    bias, ssim = _write_run_reports(tmp_path, drop=True)
+    with pytest.raises(ValueError, match="run_ids_mismatch"):
+        load_run_report(table, bias, ssim)
+    bias, ssim = _write_run_reports(tmp_path, roi=1)
+    with pytest.raises(ValueError, match="run_protocol_mismatch|run_roi_mismatch"):
+        load_run_report(table, bias, ssim)
+    bias, ssim = _write_run_reports(tmp_path, ssim_delta=Decimal("0.01"))
+    with pytest.raises(ValueError, match="run_ssim_mismatch"):
+        load_run_report(table, bias, ssim)
+
+
+def test_run_facts():
+    table = load_table()
+    report = load_run_report(table)
+    rest = [
+        row_id
+        for row_id, row in report["rows"].items()
+        if row.get("backbone") == "Restormer"
+    ]
+    drc_rep = [
+        row_id
+        for row_id, row in report["rows"].items()
+        if row.get("backbone") == "DRCNet" and int(row["seed"]) != 91021
+    ]
+    rgs = [
+        row_id for row_id, row in report["rows"].items() if row.get("sampling") == "rgs"
+    ]
+    assert _resolve_run(["run_min", "bias_share"], report) == "15"
+    assert _resolve_run(["run_max", "bias_share"], report) == "68"
+    assert _resolve_run(["run_min", "excess_bias", *drc_rep], report) == "0.0082"
+    assert _resolve_run(["run_max", "excess_bias", *drc_rep], report) == "0.0170"
+    assert _resolve_run(["run_above_floor", "excess_bias", *rest], report) == "five"
+    assert _resolve_run(["lost_pairs", "mse_roi"], report) == "three"
+    assert _resolve_run(["lost_bias_pct", "mse_roi"], report) == "93"
+    assert _resolve_run(["outside_mask_pct", "ssim_roi"], report) == "61"
+    assert _resolve_run(["pair_wins", "ssim_roi"], report) == "six"
+    assert _resolve_run(["pair_wins", "ssim_in_mask"], report) == "five"
+    assert _resolve_run(["run_min", "bias", *rgs], report) == "+0.0233"
+    assert _resolve_run(["run_max", "bias", *rgs], report) == "+0.0653"
+
+
 def sentences(tex):
     return re.split(r"(?<=\.)\s+(?=[A-Z\\])", re.sub(r"\s+", " ", tex))
 
@@ -424,6 +590,26 @@ def test_single_seed_sections_say_so(heading):
     assert "training seed" in body
 
 
+def test_ssim_wins_state_both_scopes():
+    hits = [
+        p
+        for p in TEX.read_text().split("\n\n")
+        if "SSIM-ROI" in p and "of six pairs, by" in p
+    ]
+    assert len(hits) == 1
+    for phrase in ("exploratory", "inside the evaluation mask", "five of six pairs"):
+        assert phrase in hits[0]
+
+
+def test_bias_text_separates_floor_and_excess():
+    tex = TEX.read_text()
+    methods = tex.split(r"\section{Experimental Results}", 1)[0]
+    assert "Rician floor" in methods
+    assert "excess" in methods.lower()
+    assert "does not explicitly correct Rician magnitude bias" not in tex
+    assert "intensity bias" in tex.split(r"\section{Discussion}", 1)[1]
+
+
 def test_pdf_is_current():
     import shutil
     import subprocess
@@ -436,5 +622,5 @@ def test_pdf_is_current():
         [gs, "-q", "-sDEVICE=txtwrite", "-o", "-", str(pdf)],
         stderr=subprocess.DEVNULL,
     ).decode("utf-8", "replace")
-    for token in ("91041", "1.47", "3.62"):
+    for token in ("91041", "1.47", "3.62", "0.0653", "0.0233"):
         assert token in text, token

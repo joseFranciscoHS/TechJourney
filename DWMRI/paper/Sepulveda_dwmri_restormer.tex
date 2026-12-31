@@ -338,9 +338,11 @@ D-Brain image-domain evaluation reports MSE, PSNR, and SSIM over the full DWI ar
   \operatorname{PSNR} = 20\log_{10}\left(\frac{\max(X)}{\sqrt{\operatorname{MSE}}}\right),
   \label{eq:psnr}
 \end{equation}
-where \(X\) is the clean reference in normalized intensity units. SSIM is computed using the scikit-image implementation, with the data range $\max(X)-\min(X)$, the fourth dimension treated as the diffusion-volume channel axis, and the default local-window settings retained \cite{vanderwalt2014skimage}. The evaluation mask is defined as $\Omega_{\mathrm{ROI}}^{\mathrm{eval}}=\{i:\max_g X_i(g)>0.02\}$ and is computed from the clean normalized DWIs only (excluding \(b=0\) volumes), independently of the stochastic Bernoulli training mask \(m\). It contains 506,452 voxels. The evaluation mask itself is not used for training-patch selection or checkpoint selection. MSE-ROI and PSNR-ROI are computed using only voxels in $\Omega_{\mathrm{ROI}}^{\mathrm{eval}}$. PSNR-ROI uses the same peak intensity as full-volume PSNR, namely $\max(X)$ over the full clean array. SSIM-ROI is computed on the bounding-box crop enclosing the ROI to preserve local neighborhoods. The full-volume MSE can be dominated by background error: for zero clean signal the Rician magnitude reduces to a Rayleigh variable with mean \(\sigma\sqrt{\pi/2}\), about \(0.125\) at \(\sigma=0.10\). Residual background signal therefore helps explain why the primary self-supervised runs cluster near 19.6~dB in full-volume PSNR despite clearer differences within the brain ROI.
+where \(X\) is the clean reference in normalized intensity units. SSIM is computed using the scikit-image implementation, with the data range $\max(X)-\min(X)$, the fourth dimension treated as the diffusion-volume channel axis, and the default local-window settings retained \cite{vanderwalt2014skimage}. The evaluation mask is defined as $\Omega_{\mathrm{ROI}}^{\mathrm{eval}}=\{i:\max_g X_i(g)>0.02\}$ and is computed from the clean normalized DWIs only (excluding \(b=0\) volumes), independently of the stochastic Bernoulli training mask \(m\). It contains 506,452 voxels. The evaluation mask itself is not used for training-patch selection or checkpoint selection. MSE-ROI and PSNR-ROI are computed using only voxels in $\Omega_{\mathrm{ROI}}^{\mathrm{eval}}$. PSNR-ROI uses the same peak intensity as full-volume PSNR, namely $\max(X)$ over the full clean array. SSIM-ROI is computed on the bounding-box crop enclosing the ROI to preserve local neighborhoods. About 61\% of the voxels in that crop lie outside the mask, so small SSIM-ROI differences can reflect background. The full-volume MSE can be dominated by background error: for zero clean signal the Rician magnitude reduces to a Rayleigh variable with mean \(\sigma\sqrt{\pi/2}\), about \(0.125\) at \(\sigma=0.10\). Residual background signal therefore helps explain why the primary self-supervised runs cluster near 19.6~dB in full-volume PSNR despite clearer differences within the brain ROI.
 
 For the four self-supervised denoisers in the main comparison, 92--93\% of the full-volume squared error lies outside the evaluation ROI.
+
+Intensity bias is the mean of \(\mathrm{clip}(\hat{X})-X\) over \(\Omega_{\mathrm{ROI}}^{\mathrm{eval}}\), after the same clip used for the primary image metrics. The Rician floor is the bias of the noisy input on this ROI. Excess bias is a reconstruction's bias minus that floor. Squared bias divided by MSE-ROI is the share of the ROI error explained by the mean shift. These quantities use the clean phantom and are diagnostic; they are not a correction.
 
 Tensor-derived maps are computed with DIPY 1.12.1 \texttt{TensorModel} using weighted least squares (WLS), its default fit \cite{garyfallidis2014dipy}. For every D-Brain arm, including the noisy input, the six clean phantom \(b=0\) volumes are prepended to the native DWI outputs. DWI intensities are restored to the original phantom scale using the stored per-volume min--max parameters, without first clipping or rescaling the native outputs. The gradient table is decoded from the ExploreDTI \(b\)-matrix and kept in the same order as the input volumes.
 
@@ -451,6 +453,10 @@ At \(K=16\) and the primary seed 91021, random sampling raises DRCNet PSNR-ROI f
 
 Table~\ref{tab:seed_replicates} repeats the same \(K=16\) comparison at training seeds 91031 and 91041. Noise and inference stay at seed 91021, and the main tables keep seed 91021. Each new pair was trained and evaluated on one NVIDIA L4. The seed-91021 checkpoints were trained on a Tesla T4 and evaluated on an L4, so each RGS-minus-sequential difference stays within one hardware setting. The RGS advantage is not consistent across seeds. For DRCNet the three PSNR-ROI gains are 0.43, 0.51, and \(-0.12\)~dB (mean 0.27~dB, range \(-0.12\) to 0.51~dB). For Restormer they are 0.49, \(-0.12\), and \(-2.82\)~dB (mean \(-0.82\)~dB, range \(-2.82\) to 0.49~dB). The Restormer RGS run at seed 91041 reaches 22.05~dB. No \(p\)-value is reported.
 
+The noisy input has an intensity bias of \(+0.0233\), the Rician floor for this ROI, which accounts for 5\% of its MSE-ROI. Patch2Self (\(+0.0223\)) and MP-PCA (\(+0.0233\)) stay near that floor, MD-S2S lies above it (\(+0.0282\)), and supervised DRCNet, trained on clean targets, is near zero (\(+0.0007\)). In the twelve runs of Table~\ref{tab:seed_replicates}, squared bias accounts for 15--68\% of MSE-ROI. DRCNet at training seed 91021 stays at the floor under both sampling modes, and its four replicates exceed it by 0.0082--0.0170. Restormer exceeds it in five of six runs, most of all in the RGS run at seed 91041 (\(+0.0653\), 68\% of its MSE-ROI). In the three pairs where RGS has the higher MSE-ROI, the difference in squared bias is at least 93\% of the MSE-ROI difference; RGS has the lower error variance in five of six pairs. This decomposition uses the clean phantom and is not a correction.
+
+As an exploratory observation, RGS has higher SSIM-ROI than sequential sampling in six of six pairs, by 0.0018--0.0068. Averaged only over voxels inside the evaluation mask, it is higher in five of six pairs: for Restormer at seed 91041 the crop-level gain comes from background. This comparison was not planned in advance, and no \(p\)-value is reported.
+
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.92\linewidth,height=0.38\textheight,keepaspectratio]{figures/paperbanana-rgs_vs_sequential_schematic.png}
@@ -499,22 +505,24 @@ Inference takes 28.0--30.0~s per volume for DRCNet and 78.5--80.1~s for Restorme
 
 \begin{table}[ht]
   \centering
-  \caption{Seed replicates of the $K=16$ sequential-versus-RGS comparison on D-Brain at $\sigma=0.10$. Seed 91021 is the primary run used in the other tables. Seeds 91031 and 91041 change only the training seed; noise and inference remain at 91021. Gain is RGS minus sequential PSNR-ROI.}
+  \caption{Seed replicates of the $K=16$ sequential-versus-RGS comparison on D-Brain at $\sigma=0.10$. Seed 91021 is the primary run used in the other tables. Seeds 91031 and 91041 change only the training seed; noise and inference remain at 91021. Gain is RGS minus sequential PSNR-ROI. Bias is the signed ROI intensity bias. SSIM gain is RGS minus sequential, on the published crop and inside the evaluation mask.}
   \label{tab:seed_replicates}
+  \resizebox{\linewidth}{!}{%
   \small
-  \setlength{\tabcolsep}{5pt}
-  \begin{tabular}{llccc}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{llcccccccc}
     \toprule
-    Architecture & Seed & \makecell{RGS\\PSNR-ROI $\uparrow$} & \makecell{Sequential\\PSNR-ROI $\uparrow$} & Gain (dB) \\
+    Architecture & Seed & \makecell{RGS\\PSNR-ROI $\uparrow$} & \makecell{Sequential\\PSNR-ROI $\uparrow$} & Gain (dB) & \makecell{RGS\\bias} & \makecell{Sequential\\bias} & \makecell{SSIM gain\\crop} & \makecell{SSIM gain\\mask} \\
     \midrule
-    DRCNet & 91021 & 26.16 & 25.73 & 0.43 \\
-    DRCNet & 91031 & 25.15 & 24.64 & 0.51 \\
-    DRCNet & 91041 & 24.69 & 24.81 & $-0.12$ \\
-    Restormer & 91021 & 25.67 & 25.18 & 0.49 \\
-    Restormer & 91031 & 25.54 & 25.67 & $-0.12$ \\
-    Restormer & 91041 & 22.05 & 24.87 & $-2.82$ \\
+    DRCNet & 91021 & 26.16 & 25.73 & 0.43 & $+0.0233$ & $+0.0231$ & $+0.0038$ & $+0.0080$ \\
+    DRCNet & 91031 & 25.15 & 24.64 & 0.51 & $+0.0316$ & $+0.0326$ & $+0.0051$ & $+0.0095$ \\
+    DRCNet & 91041 & 24.69 & 24.81 & $-0.12$ & $+0.0403$ & $+0.0376$ & $+0.0018$ & $+0.0030$ \\
+    Restormer & 91021 & 25.67 & 25.18 & 0.49 & $+0.0326$ & $+0.0332$ & $+0.0068$ & $+0.0103$ \\
+    Restormer & 91031 & 25.54 & 25.67 & $-0.12$ & $+0.0272$ & $+0.0203$ & $+0.0021$ & $+0.0100$ \\
+    Restormer & 91041 & 22.05 & 24.87 & $-2.82$ & $+0.0653$ & $+0.0382$ & $+0.0033$ & $-0.0017$ \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 \begin{figure}[H]
@@ -844,7 +852,7 @@ The independent lightweight CNNs show that the same objective works across backb
 
 At \(\sigma=0.10\), neither Hybrid RGS backbone exceeds Patch2Self in PSNR-ROI in every training seed, and neither reaches MD-S2S in any of those seeds. FA-MAE is lower than Patch2Self's in all three seeds for both backbones. MP-PCA again illustrates why image and tensor metrics must be interpreted separately: it has the lowest FA-MAE across the noise sweep, yet it worsens MD-MAE relative to the noisy input, as do the self-supervised denoisers in the sweep. The use of clean \(b=0\) images makes the D-Brain tensor comparison a controlled test of the DWI arm and does not represent acquisitions with noisy baseline images.
 
-The D-Brain evaluation uses one phantom, and the Stanford evaluation uses one subject without ground truth. The main tables use one training seed. Two further seeds at \(K=16\) and \(\sigma=0.10\) show that neither the sequential-versus-RGS gap nor the PSNR-ROI ranking against Patch2Self is stable. The seed range includes a change of training GPU (Tesla T4 for seed 91021, NVIDIA L4 for the replicates). All of these runs use the same noise realization (seed 91021). These runs cannot establish between-subject variability, the reliability of differences of a few tenths of a decibel, or accuracy on clinical images. The approach does not explicitly correct Rician magnitude bias, and averaging full predictions can expose the target voxel at inference. Correlated scanner artifacts may also violate the noise-independence assumptions behind the masked loss. Repeated acquisitions, multiple subjects and seeds, and tractography or reader studies would help establish whether the observed gains translate to diffusion analysis.
+The D-Brain evaluation uses one phantom, and the Stanford evaluation uses one subject without ground truth. The main tables use one training seed. Two further seeds at \(K=16\) and \(\sigma=0.10\) show that neither the sequential-versus-RGS gap nor the PSNR-ROI ranking against Patch2Self is stable. The seed range includes a change of training GPU (Tesla T4 for seed 91021, NVIDIA L4 for the replicates). All of these runs use the same noise realization (seed 91021). These runs cannot establish between-subject variability, the reliability of differences of a few tenths of a decibel, or accuracy on clinical images. The approach does not correct Rician magnitude bias: all six Hybrid RGS seed runs keep a positive intensity bias (\(+0.0233\) to \(+0.0653\)). The floor is consistent with training against noisy targets, whose conditional mean contains it; the excess above the floor has no identified cause. Averaging full predictions can expose the target voxel at inference. Correlated scanner artifacts may also violate the noise-independence assumptions behind the masked loss. Repeated acquisitions, multiple subjects and seeds, and tractography or reader studies would help establish whether the observed gains translate to diffusion analysis.
 
 \section{Conclusion}
 Hybrid RGS combines random angular context with target-channel masking in a self-supervised objective that transfers across slice-wise and volumetric backbones. At \(\sigma=0.10\), DRCNet-Hybrid-RGS spans 24.69--26.16~dB PSNR-ROI over three training seeds and exceeds Patch2Self in one of them, with 16 rather than 60 volumes per sample. Neither Hybrid RGS backbone reaches MD-S2S (26.34~dB) in any seed. At training seed 91021 this ranking does not hold uniformly across noise levels: at \(\sigma=0.15\), DRCNet scores 21.05~dB versus Patch2Self's 21.61~dB. At the primary seed, random sampling improves PSNR-ROI over sequential windows for both tested backbones at equal inference budget, but the RGS advantage is not consistent across seeds. At the primary seed, Restormer-2D improves ROI image fidelity at \(K=16\) without improving FA-MAE; larger 3D capacity trades cost for PSNR-ROI without a uniform tensor-domain benefit. FiLM does not deliver a consistent improvement. The Stanford experiment demonstrates feasibility with a larger shell, while the D-Brain results motivate separate image-domain and tensor-domain validation.

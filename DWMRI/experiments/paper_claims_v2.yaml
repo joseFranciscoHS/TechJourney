@@ -1,5 +1,6 @@
 # Each placeholder is resolved from dbrain_v2_table.csv (or edge_report.json for
 # interior_gain). Seed operations read seed_replicates.csv and seed_registry.jsonl.
+# Run operations read intensity_bias.json and ssim_mask_split.json.
 # For differences, list the minuend first. Units match the paper.
 objective_intro:
   fragment: >-
@@ -305,3 +306,50 @@ conclusion_noise:
   values:
     drc: [value, psnr_roi, drcnet_rgs_k16_s015]
     p2s: [value, psnr_roi, p2s_s015]
+ssim_crop_share:
+  fragment: >-
+    About ${out}\% of the voxels in that crop lie outside the mask, so small SSIM-ROI differences can reflect background.
+  values:
+    out: [outside_mask_pct, ssim_roi]
+bias_floor:
+  fragment: >-
+    The noisy input has an intensity bias of \(${noisy}\), the Rician floor for this ROI, which accounts for ${noisy_pct}\% of its MSE-ROI. Patch2Self (\(${p2s}\)) and MP-PCA (\(${mp}\)) stay near that floor, MD-S2S lies above it (\(${mds}\)), and supervised DRCNet, trained on clean targets, is near zero (\(${sup}\)).
+  values:
+    noisy: [run_value, bias, noisy_s010]
+    noisy_pct: [run_value, bias_share, noisy_s010]
+    p2s: [run_value, bias, p2s_s010]
+    mp: [run_value, bias, mppca_s010]
+    mds: [run_value, bias, mds2s_s010]
+    sup: [run_value, bias, drcnet_supervised_s010]
+bias_runs:
+  fragment: >-
+    In the twelve runs of Table~\ref{tab:seed_replicates}, squared bias accounts for ${lo}--${hi}\% of MSE-ROI. DRCNet at training seed 91021 stays at the floor under both sampling modes, and its four replicates exceed it by ${d_lo}--${d_hi}. Restormer exceeds it in ${r_n} of six runs, most of all in the RGS run at seed 91041 (\(${worst}\), ${worst_pct}\% of its MSE-ROI).
+  values:
+    lo: [run_min, bias_share]
+    hi: [run_max, bias_share]
+    d_lo: [run_min, excess_bias, drcnet_rgs_k16_s010_seed91031, drcnet_rgs_k16_s010_seed91041, drcnet_seq_k16_seed91031, drcnet_seq_k16_seed91041]
+    d_hi: [run_max, excess_bias, drcnet_rgs_k16_s010_seed91031, drcnet_rgs_k16_s010_seed91041, drcnet_seq_k16_seed91031, drcnet_seq_k16_seed91041]
+    r_n: [run_above_floor, excess_bias, restormer_rgs_k16_s010, restormer_rgs_k16_s010_seed91031, restormer_rgs_k16_s010_seed91041, restormer_seq_k16, restormer_seq_k16_seed91031, restormer_seq_k16_seed91041]
+    worst: [run_value, bias, restormer_rgs_k16_s010_seed91041]
+    worst_pct: [run_value, bias_share, restormer_rgs_k16_s010_seed91041]
+bias_pairs:
+  fragment: >-
+    In the ${lost} pairs where RGS has the higher MSE-ROI, the difference in squared bias is at least ${pct}\% of the MSE-ROI difference; RGS has the lower error variance in ${var} of six pairs. This decomposition uses the clean phantom and is not a correction.
+  values:
+    lost: [lost_pairs, mse_roi]
+    pct: [lost_bias_pct, mse_roi]
+    var: [pair_wins, error_variance]
+ssim_pairs:
+  fragment: >-
+    As an exploratory observation, RGS has higher SSIM-ROI than sequential sampling in ${crop} of six pairs, by ${lo}--${hi}. Averaged only over voxels inside the evaluation mask, it is higher in ${mask} of six pairs: for Restormer at seed 91041 the crop-level gain comes from background. This comparison was not planned in advance, and no \(p\)-value is reported.
+  values:
+    crop: [pair_wins, ssim_roi]
+    lo: [pair_gain_min, ssim_roi]
+    hi: [pair_gain_max, ssim_roi]
+    mask: [pair_wins, ssim_in_mask]
+discussion_bias:
+  fragment: >-
+    The approach does not correct Rician magnitude bias: all six Hybrid RGS seed runs keep a positive intensity bias (\(${lo}\) to \(${hi}\)). The floor is consistent with training against noisy targets, whose conditional mean contains it; the excess above the floor has no identified cause.
+  values:
+    lo: [run_min, bias, drcnet_rgs_k16_s010, drcnet_rgs_k16_s010_seed91031, drcnet_rgs_k16_s010_seed91041, restormer_rgs_k16_s010, restormer_rgs_k16_s010_seed91031, restormer_rgs_k16_s010_seed91041]
+    hi: [run_max, bias, drcnet_rgs_k16_s010, drcnet_rgs_k16_s010_seed91031, drcnet_rgs_k16_s010_seed91041, restormer_rgs_k16_s010, restormer_rgs_k16_s010_seed91031, restormer_rgs_k16_s010_seed91041]

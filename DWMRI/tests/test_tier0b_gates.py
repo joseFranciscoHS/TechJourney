@@ -18,6 +18,7 @@ from paper_eval.tier0b_gates import (
     ROI_VOXELS,
     _hybrid_array_candidates,
     build_bias,
+    build_ssimsplit,
     check_array,
     check_directions,
     check_driver_jobs,
@@ -33,8 +34,10 @@ from paper_eval.tier0b_gates import (
     nonpositive_share,
     published_metrics,
     seed_from_job_id,
+    ssim_mask_split,
 )
 from utils.data import invert_normalization
+from utils.metrics import ssim_cropped
 
 ROOT = Path(__file__).resolve().parents[1]
 GATES = ROOT / "src" / "paper_eval" / "tier0b_gates.py"
@@ -614,6 +617,156 @@ def test_versioned_bias_report():
         assert row["excess_bias"] == pytest.approx(row["bias"] - floor, abs=1e-12)
     for row_id, bias in MEASURED_BIAS.items():
         assert by_id[row_id]["bias"] == pytest.approx(bias, abs=1e-4)
+
+
+def _two_slabs():
+    """The ROI bounding box is the full volume; the middle slab is background."""
+    rng = np.random.default_rng(0)
+    roi = np.ones((30, 16, 16), bool)
+    roi[10:20] = False
+    gt = rng.uniform(0.3, 1.0, (30, 16, 16, 6)) * roi[..., None]
+    return gt, roi, rng.uniform(0.0, 0.2, gt.shape)
+
+
+def test_ssim_split_matches_published_crop():
+    gt, roi, noise = _two_slabs()
+    arm = gt + noise  # some values exceed 1.0, so clip matters
+    got = ssim_mask_split(arm, gt, roi)
+    want = ssim_cropped(gt, np.clip(arm, 0.0, 1.0), roi)
+    n_in, n_out = got["n_in_mask"], got["n_out_mask"]
+    mixed = (n_in * got["ssim_in_mask"] + n_out * got["ssim_out_mask"]) / (n_in + n_out)
+    assert got["ssim_crop"] == pytest.approx(want, abs=1e-9)
+    assert mixed == pytest.approx(want, abs=1e-9)
+
+
+def test_ssim_split_locates_the_error():
+    gt, roi, noise = _two_slabs()
+    background = gt.copy()
+    background[~roi] += noise[~roi]
+    inside = gt.copy()
+    inside[roi] += noise[roi]
+    bg = ssim_mask_split(background, gt, roi)
+    inn = ssim_mask_split(inside, gt, roi)
+    assert bg["ssim_in_mask"] > bg["ssim_out_mask"]
+    assert inn["ssim_in_mask"] < inn["ssim_out_mask"]
+
+
+def test_ssim_split_rejects_other_layouts():
+    gt, roi, _ = _two_slabs()
+    with pytest.raises(ValueError, match="ssim_shape_mismatch"):
+        ssim_mask_split(np.transpose(gt, (2, 3, 0, 1)), gt, roi)
+    with pytest.raises(ValueError, match="ssim_shape_mismatch"):
+        ssim_mask_split(gt, gt, np.ones((*roi.shape, 6), bool))
+
+
+def test_ssimsplit_stage_flags_a_wrong_array(tmp_path, monkeypatch):
+    gt, roi, noise = _two_slabs()
+    arm = gt + noise
+    ssim = ssim_mask_split(arm, gt, roi)["ssim_crop"]
+    gt_full = np.concatenate([np.full((*roi.shape, 2), 0.8), gt], axis=-1)
+
+    class Ref:
+        gt_full01 = gt_full
+        nb0 = 2
+        roi_threshold = 0.02
+
+    table_ids = [base for _, _, base in BIAS_ARMS]
+    table_rows = [
+        {
+            "id": row_id,
+            "psnr_roi": "26.0",
+            "ssim_roi": str(ssim + (0.001 if row_id == "drcnet_rgs_k16_s010" else 0.0)),
+            "fa_mae": "0.04",
+        }
+        for row_id in table_ids
+    ]
+    registry = {
+        f"{base}_seed{seed}": {
+            "image_metrics": {
+                "variants": {"clip": {"roi": {"psnr": 26.0, "ssim": ssim}}}
+            },
+            "dti_metrics": {"fa_mae": 0.04},
+        }
+        for _, _, base in BIAS_ARMS
+        for seed in REPLICATE_SEEDS
+    }
+    monkeypatch.setattr(
+        "paper_eval.tier0b_gates.load_inventory",
+        lambda path: {"reference": {"roi_voxels": int(roi.sum())}},
+    )
+    monkeypatch.setattr(
+        "paper_eval.tier0b_gates.load_reference", lambda cfg, root: Ref()
+    )
+    monkeypatch.setattr(
+        "paper_eval.tier0b_gates.load_audit_dwi01",
+        lambda row_id, sigma, root, ref, ref_cfg: arm,
+    )
+    monkeypatch.setattr("paper_eval.tier0b_gates._table_rows", lambda root: table_rows)
+    monkeypatch.setattr("paper_eval.tier0b_gates.load_registry", lambda path: registry)
+    payload = build_ssimsplit(tmp_path, tmp_path)
+    failed = [item for item in payload["checks"] if item["level"] == "FAIL"]
+    assert [item["row"] for item in failed] == ["drcnet_rgs_k16_s010"]
+    assert payload["counts"]["FAIL"] == 1
+    assert payload["counts"]["PASS"] == 11
+    report = json.loads((tmp_path / "ssim_mask_split.json").read_text(encoding="utf-8"))
+    assert len(report["runs"]) == 12
+
+
+MEASURED_SSIM_GAINS = {  # read-only run of 2026-12-31: crop, then in-mask
+    ("DRCNet", 91021): (0.0038, 0.0080),
+    ("DRCNet", 91031): (0.0051, 0.0095),
+    ("DRCNet", 91041): (0.0018, 0.0030),
+    ("Restormer", 91021): (0.0068, 0.0103),
+    ("Restormer", 91031): (0.0021, 0.0100),
+    ("Restormer", 91041): (0.0033, -0.0017),
+}
+
+
+def test_versioned_ssim_split():
+    path = ROOT / "experiments" / "tier0b_results" / "ssim_mask_split.json"
+    if not path.is_file():
+        raise AssertionError("ssim_mask_split.json is missing")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    table = {
+        row["id"]: row
+        for row in csv.DictReader(
+            (ROOT / "experiments" / "tier0b_results" / "dbrain_v2_table.csv").open(
+                encoding="utf-8"
+            )
+        )
+    }
+    registry = load_registry(
+        ROOT / "experiments" / "tier0b_results" / "seed_registry.jsonl"
+    )
+    runs = report["runs"]
+    assert len(runs) == 12
+    assert report["roi_voxels"] == ROI_VOXELS
+    keys = {(row["backbone"], row["sampling"], int(row["seed"])) for row in runs}
+    assert keys == {
+        (backbone, sampling, seed)
+        for backbone, sampling, _ in BIAS_ARMS
+        for seed in (NOISE_SEED, *REPLICATE_SEEDS)
+    }
+    by_key = {(row["backbone"], row["sampling"], int(row["seed"])): row for row in runs}
+    crop_wins = mask_wins = 0
+    lost = []
+    for (backbone, seed), (crop, mask) in MEASURED_SSIM_GAINS.items():
+        rgs = by_key[backbone, "rgs", seed]
+        seq = by_key[backbone, "sequential", seed]
+        for row in (rgs, seq):
+            want = published_metrics(row["id"], table, registry)
+            assert row["ssim_roi"] == pytest.approx(want["ssim_roi"], abs=1e-12)
+        got_crop = rgs["ssim_roi"] - seq["ssim_roi"]
+        got_mask = rgs["ssim_in_mask"] - seq["ssim_in_mask"]
+        assert got_crop == pytest.approx(crop, abs=1e-4)
+        assert got_mask == pytest.approx(mask, abs=1e-4)
+        crop_wins += got_crop > 0
+        mask_wins += got_mask > 0
+        if got_mask <= 0:
+            lost.append((backbone, seed))
+    assert crop_wins == 6
+    assert mask_wins == 5
+    assert lost == [("Restormer", 91041)]
 
 
 @pytest.mark.skipif(

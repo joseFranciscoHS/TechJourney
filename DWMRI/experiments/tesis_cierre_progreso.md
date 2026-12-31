@@ -20,13 +20,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-12-31 (Tier 1b cerrado) |
+| Última actualización | 2026-12-31 (Tier 1c cerrado) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | Enviar el PDF al asesor. Siguiente batch: Tier 1c. |
+| Meta inmediata | Enviar el PDF al asesor. Siguiente batch: Tier 1d. |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | El manuscrito v2 dejó 22 figuras; Tier 0c las revisa y consolida a 17. |
-| Veredicto global | Tier 1a corrige las frases que las tres semillas no sostienen. El [PDF](../paper/Sepulveda_dwmri_restormer.pdf) recompilado tiene 52 páginas y no tiene referencias indefinidas. El PDF versionado anterior era del 28 de diciembre (46 páginas) y no incluía las réplicas de semilla. La ventaja de RGS sobre el muestreo secuencial no es consistente entre semillas. Con tres semillas, DRCNet supera a Patch2Self en PSNR-ROI en 1 de 3 y Restormer en 2 de 3. Tier 1b versionó el sesgo de intensidad: el piso Rician de la entrada ruidosa es +0.0233; DRCNet en 91021 queda en ese piso y las réplicas añaden exceso. Ver [Evaluación 4](#evaluación-4--2026-12-30--las-semillas-alcanzan-otras-frases-del-pdf) y [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json). |
+| Veredicto global | Tier 1a corrige las frases que las tres semillas no sostienen. El [PDF](../paper/Sepulveda_dwmri_restormer.pdf) recompilado tiene 52 páginas y no tiene referencias indefinidas. El PDF versionado anterior era del 28 de diciembre (46 páginas) y no incluía las réplicas de semilla. La ventaja de RGS sobre el muestreo secuencial no es consistente entre semillas. Con tres semillas, DRCNet supera a Patch2Self en PSNR-ROI en 1 de 3 y Restormer en 2 de 3. Tier 1b versionó el sesgo de intensidad: el piso Rician de la entrada ruidosa es +0.0233; DRCNet en 91021 queda en ese piso y las réplicas añaden exceso. Tier 1c llevó ese sesgo al manuscrito y reportó, como exploratorio, que RGS gana en SSIM-ROI en 6 de 6 pares del recorte y en 5 de 6 dentro de la máscara. Ver [Evaluación 4](#evaluación-4--2026-12-30--las-semillas-alcanzan-otras-frases-del-pdf), [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json) y [`tier0b_results/ssim_mask_split.json`](tier0b_results/ssim_mask_split.json). |
 
 ## Próximo paso
 
@@ -39,7 +39,8 @@ Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este do
   3. **Manuscrito v2 (2026-12-28):** tablas, figuras y narrativa actualizadas.
   4. **Tier 0c cerrado (2026-12-29):** ver la sección [Tier 0c](#tier-0c--entregable-sin-nada-incorrecto).
   5. **Tier 1a cerrado (2026-12-30):** frases de Patch2Self, `K` y comparaciones de una semilla corregidas. Enviar el [PDF](../paper/Sepulveda_dwmri_restormer.pdf) al asesor.
-  6. **Tier 1b cerrado (2026-12-31):** sesgo de intensidad versionado en [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json). Siguiente: [Tier 1c](#tier-1--recomendado-antes-de-defender-costo-medio-requiere-tier-0b) y el resto de Tier 1, y la propuesta S²-Hybrid (Tier 2).
+  6. **Tier 1b cerrado (2026-12-31):** sesgo de intensidad versionado en [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json).
+  7. **Tier 1c cerrado (2026-12-31):** el manuscrito separa el piso Rician del exceso de cada modelo y reporta SSIM-ROI en el recorte y dentro de la máscara. Siguiente: Tier 1d y el resto de Tier 1, y la propuesta S²-Hybrid (Tier 2).
 
 ## Entorno y flujo de GPU (Lightning AI)
 
@@ -204,7 +205,7 @@ La variabilidad por semilla ya está medida para `K=16` y σ=0.10: tabla [`tier0
 
 - [x] **Tier 1a — Frases que las semillas no sostienen.** Dónde: local. Qué: abstract, elección de `K`, comparación principal, discusión y conclusión; advertencia sobre las comparaciones de una semilla. Hecho cuando: ninguna frase generaliza la ventaja sobre Patch2Self y el PDF compila. Después se puede enviar al asesor. Depende de: ninguna. Plan: [`.cursor/plans/tier_1a_frases_semillas_1aa0210c.plan.md`](../.cursor/plans/tier_1a_frases_semillas_1aa0210c.plan.md). PDF recompilado: 52 páginas.
 - [x] **Tier 1b — Medir el sesgo de intensidad.** Dónde: CPU. Qué: las 12 corridas con semilla y 5 filas de referencia; se bajaron los 6 arrays que faltaban. Hecho cuando: hay un JSON versionado con sesgo, PSNR-ROI, SSIM-ROI y FA por corrida. Depende de: ninguna. Plan: [`.cursor/plans/tier_1b_sesgo_intensidad_92d331a2.plan.md`](../.cursor/plans/tier_1b_sesgo_intensidad_92d331a2.plan.md). Reporte: [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json). Compuerta `bias`: PASS=17, FAIL=0.
-- [ ] **Tier 1c — Llevar 1b al paper.** Dónde: local. Qué: el sesgo medido, separando el piso de ruido Rician del exceso de cada modelo, y, como exploratorio, que RGS gana en SSIM-ROI en las 6 comparaciones. Hecho cuando: el texto cita el JSON de 1b. Depende de: 1a, 1b.
+- [x] **Tier 1c — Llevar 1b al paper.** Dónde: local. Qué: el sesgo medido, separando el piso de ruido Rician del exceso de cada modelo, y, como exploratorio, que RGS gana en SSIM-ROI en 6 de 6 pares del recorte y en 5 de 6 dentro de la máscara. Hecho cuando: el texto cita el JSON de 1b. Depende de: 1a, 1b. Plan: [`.cursor/plans/tier_1c_sesgo_al_paper_3fb41582.plan.md`](../.cursor/plans/tier_1c_sesgo_al_paper_3fb41582.plan.md). Reportes: [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json) y [`tier0b_results/ssim_mask_split.json`](tier0b_results/ssim_mask_split.json). Compuerta `ssimsplit`: PASS=12, FAIL=0. Pendiente: SSIM dentro de la máscara de Restormer-2D y Restormer-large; su margen de SSIM-ROI sobre Restormer3D es de 0.001 o menos.
 
 **Inferencia estricta y Pareto**
 
@@ -241,6 +242,7 @@ La variabilidad por semilla ya está medida para `K=16` y σ=0.10: tabla [`tier0
 - Frente a Patch2Self (25.51 dB): DRCNet: 1 de 3 semillas queda por encima; Restormer: 2 de 3. El abstract, la comparación principal y la conclusión presentan esa ventaja como resultado general.
 - El PSNR-ROI de RGS cambia 1.47 dB entre semillas en DRCNet y 3.62 dB en Restormer. El barrido de `K` en DRCNet abarca 1.57 dB; Restormer-2D contra Restormer3D, 1.33 dB; FiLM en DRCNet, 1.10 dB. Esas comparaciones usan una sola semilla.
 - Medición versionada en [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json) (Tier 1b, 2026-12-31). El sesgo es la media de `clip(predicción) − limpio` en la ROI. El piso de ruido es el de la entrada ruidosa: +0.0233. DRCNet en 91021 queda en ese piso (+0.0233 RGS, +0.0231 secuencial). Las réplicas de DRCNet añaden un exceso de +0.008 a +0.017. Restormer añade exceso en 5 de 6 corridas; el máximo es Restormer RGS 91041, +0.0653 (exceso +0.042), 68 % del error. En las 12 corridas el sesgo explica entre 15 % y 68 % del error. Patch2Self y MP-PCA quedan en el piso; DRCNet supervisado, +0.0007.
+- SSIM-ROI, versionado en [`tier0b_results/ssim_mask_split.json`](tier0b_results/ssim_mask_split.json) (Tier 1c, 2026-12-31). El recorte rectangular deja el 61 % de sus vóxeles fuera de la máscara. RGS gana SSIM-ROI en 6 de 6 pares del recorte y en 5 de 6 dentro de la máscara. El único par perdido dentro de la máscara es Restormer 91041 (−0.0017): ahí la ganancia del recorte (+0.0033) viene del fondo. En los 3 pares donde RGS pierde PSNR-ROI, la diferencia de sesgo² es al menos el 93.7 % de la diferencia de MSE-ROI. RGS tiene menor varianza del error en 5 de 6 pares.
 
 ### Evaluación 3 — 2026-12-28 — Patch2Self de DIPY y revisión de figuras
 
@@ -347,6 +349,7 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-30 | `tier_1_en_batches` | Partir Tier 1 en los batches 1a a 1o y registrar que las semillas contradicen otras frases del PDF | Bitácora actualizada; cada batch tendrá su propio plan |
 | 2026-12-30 | `tier_1a_frases_semillas` ([`.cursor/plans/tier_1a_frases_semillas_1aa0210c.plan.md`](../.cursor/plans/tier_1a_frases_semillas_1aa0210c.plan.md)) | Corregir las frases que las tres semillas no sostienen y regenerar el PDF | Completado |
 | 2026-12-31 | `tier_1b_sesgo_intensidad` ([`.cursor/plans/tier_1b_sesgo_intensidad_92d331a2.plan.md`](../.cursor/plans/tier_1b_sesgo_intensidad_92d331a2.plan.md)) | Medir y versionar el sesgo de intensidad de las 12 corridas con semilla, separando el piso Rician del exceso de cada modelo | Completado |
+| 2026-12-31 | `tier_1c_sesgo_al_paper` ([`.cursor/plans/tier_1c_sesgo_al_paper_3fb41582.plan.md`](../.cursor/plans/tier_1c_sesgo_al_paper_3fb41582.plan.md)) | Llevar el sesgo de intensidad al manuscrito y reportar SSIM-ROI en el recorte y dentro de la máscara | Completado |
 
 ## Changelog
 
@@ -383,3 +386,4 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-30 | **Tier 1 en batches.** Tier 1 queda en 1a a 1o. Evaluación 4: las semillas contradicen la ventaja sobre Patch2Self y las comparaciones de una semilla. El PDF no se envía hasta cerrar Tier 1a. |
 | 2026-12-30 | **Tier 1a cerrado.** Abstract, `K`, comparación principal, discusión y conclusión ya no generalizan la ventaja sobre Patch2Self. `K=16` queda como punto de operación común. Las comparaciones de una semilla lo declaran. El PDF versionado estaba atrasado (28 de diciembre, 46 páginas); el recompilado tiene 52 páginas, sin referencias indefinidas. pytest: 473 passed, 9 skipped. Siguiente: enviar el PDF al asesor y Tier 1b. |
 | 2026-12-31 | **Tier 1b cerrado.** Sesgo de intensidad versionado en [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json): 12 corridas y 5 referencias, compuerta `bias` PASS=17 FAIL=0. El piso Rician de la entrada ruidosa es +0.0233. DRCNet en 91021 coincide con ese piso; las réplicas y Restormer añaden exceso. pytest: 482 passed, 10 skipped. Siguiente: enviar el PDF al asesor y Tier 1c. |
+| 2026-12-31 | **Tier 1c cerrado.** El manuscrito separa el piso Rician (+0.0233) del exceso de cada modelo y reporta, como exploratorio, SSIM-ROI de RGS en 6 de 6 pares del recorte y 5 de 6 dentro de la máscara. Medición: [`tier0b_results/ssim_mask_split.json`](tier0b_results/ssim_mask_split.json), compuerta `ssimsplit` PASS=12 FAIL=0. PDF de 52 páginas, sin referencias indefinidas. pytest: 500 passed, 10 skipped. Siguiente: enviar el PDF al asesor y Tier 1d. |

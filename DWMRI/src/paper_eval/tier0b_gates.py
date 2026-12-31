@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence
 
 import numpy as np
+from skimage.metrics import structural_similarity
 
 from mds2s.evaluation import NATIVE_NPY
 from paper_eval.dbrain_dti_rows import (
@@ -42,7 +43,8 @@ from paper_eval.tier0b_batch import (
     load_manifest_jobs,
     mds2s_id,
 )
-from utils.eval_protocol import IMAGE_PROTOCOL_VERSION, compute_roi_mask
+from utils.eval_protocol import IMAGE_PROTOCOL_VERSION, SSIM_WINDOW, compute_roi_mask
+from utils.metrics import _bbox_3d
 from utils.sequential_windows import is_stale_sequential
 
 ROI_VOXELS = 506452
@@ -971,11 +973,56 @@ BIAS_REFERENCES = (  # the noisy input goes first: its bias is the noise floor
 )
 BIAS_SIGMA = 0.10
 PSNR_MATCH_DB = 1e-3
+SSIM_BORDER = (SSIM_WINDOW - 1) // 2  # skimage drops this border before averaging
+SSIM_MATCH = 5e-5  # the smallest published gain is 1.8e-3
 # TODO: tech debt — noise floor measured on one noise draw and one sigma
 BIAS_DEFINITION = (
     "bias is the mean of clip(pred)-clean over Omega_ROI^eval; "
     "bias_share is bias**2 / mse_roi; excess_bias is bias minus the noisy-input floor"
 )
+# TODO: tech debt — in-mask SSIM keeps windows that straddle the mask edge
+SSIM_SPLIT_DEFINITION = (
+    "ssim_roi is the published SSIM-ROI on the ROI bounding-box crop; "
+    "ssim_in_mask and ssim_out_mask average the same SSIM map over voxels "
+    "centered inside or outside Omega_ROI^eval; outside_mask_pct is the "
+    "share of crop voxels outside the mask"
+)
+
+
+def seed_run_ids():
+    """(backbone, sampling, seed, row_id) for the 12 K=16 runs."""
+    for backbone, sampling, base in BIAS_ARMS:
+        yield backbone, sampling, NOISE_SEED, base  # primary training seed
+        for seed in REPLICATE_SEEDS:
+            yield backbone, sampling, seed, f"{base}_seed{seed}"
+
+
+def ssim_mask_split(dwi01, gt01, roi):
+    """Published SSIM-ROI, split by voxels centered inside or outside the mask."""
+    if dwi01.shape != gt01.shape or roi.shape != gt01.shape[:3]:
+        raise ValueError(f"ssim_shape_mismatch {dwi01.shape} {gt01.shape} {roi.shape}")
+    x0, x1, y0, y1, z0, z1 = _bbox_3d(roi)  # same crop as ssim_cropped
+    crop = np.s_[x0:x1, y0:y1, z0:z1]
+    clean = gt01[crop]
+    arm = np.clip(dwi01[crop], 0.0, 1.0).astype(clean.dtype)
+    _, smap = structural_similarity(
+        clean,
+        arm,
+        data_range=float(clean.max() - clean.min()),
+        channel_axis=3,
+        full=True,
+    )
+    inner = (slice(SSIM_BORDER, -SSIM_BORDER),) * 3
+    # The map keeps the volume axis; the published scalar averages it too.
+    smap = smap[inner].mean(axis=-1)
+    mask = roi[crop][inner]
+    return {
+        "ssim_crop": float(smap.mean()),
+        "ssim_in_mask": float(smap[mask].mean()),
+        "ssim_out_mask": float(smap[~mask].mean()),
+        "n_in_mask": int(mask.sum()),
+        "n_out_mask": int((~mask).sum()),
+    }
 
 
 def intensity_bias(dwi01, gt01, roi):
@@ -1039,11 +1086,7 @@ def build_bias(root: Path, out: Path) -> dict:
     floor = references[0]["bias"]
     runs = [
         {"backbone": backbone, "sampling": sampling, "seed": seed, **measure(row_id)}
-        for backbone, sampling, base in BIAS_ARMS
-        for seed, row_id in [
-            (NOISE_SEED, base),  # the primary training seed equals the noise seed
-            *((s, f"{base}_seed{s}") for s in REPLICATE_SEEDS),
-        ]
+        for backbone, sampling, seed, row_id in seed_run_ids()
     ]
     for row in references + runs:
         row["excess_bias"] = row["bias"] - floor
@@ -1060,6 +1103,65 @@ def build_bias(root: Path, out: Path) -> dict:
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return _payload("bias", root, checks, extra={"report": str(dest)})
+
+
+def build_ssimsplit(root: Path, out: Path) -> dict:
+    """Split published SSIM-ROI into in-mask and out-of-mask means for the 12 seed runs.
+
+    Missing arrays raise FileNotFoundError and leave no partial report.
+    """
+    inv = load_inventory(root / INVENTORY)
+    ref = load_reference(inv["reference"], root)
+    gt01 = np.asarray(ref.gt_full01[..., ref.nb0 :])
+    roi = compute_roi_mask(gt01, ref.roi_threshold)
+    table = {row["id"]: row for row in _table_rows(root)}
+    registry = load_registry(
+        root / "experiments" / "tier0b_results" / "seed_registry.jsonl"
+    )
+    checks: List[Check] = []
+    x0, x1, y0, y1, z0, z1 = _bbox_3d(roi)
+    crop_mask = roi[x0:x1, y0:y1, z0:z1]
+    outside_mask_pct = float(100.0 * (~crop_mask).mean())
+
+    def measure(row_id: str) -> dict:
+        dwi01 = load_audit_dwi01(row_id, BIAS_SIGMA, root, ref, inv["reference"])
+        got = ssim_mask_split(dwi01, gt01, roi)
+        want = published_metrics(row_id, table, registry)
+        gap = abs(got["ssim_crop"] - want["ssim_roi"])
+        level = "PASS" if gap <= SSIM_MATCH else "FAIL"
+        checks.append(Check(row_id, "ssim_roi_matches", level, f"{gap:.2e}"))
+        del dwi01
+        gc.collect()
+        return {
+            "id": row_id,
+            "ssim_roi": want["ssim_roi"],  # published value wins
+            "ssim_in_mask": got["ssim_in_mask"],
+            "ssim_out_mask": got["ssim_out_mask"],
+            "n_in_mask": got["n_in_mask"],
+            "n_out_mask": got["n_out_mask"],
+        }
+
+    runs = [
+        {
+            "backbone": backbone,
+            "sampling": sampling,
+            "seed": seed,
+            **measure(row_id),
+        }
+        for backbone, sampling, seed, row_id in seed_run_ids()
+    ]
+    report = {
+        "definition": SSIM_SPLIT_DEFINITION,
+        "sigma": BIAS_SIGMA,
+        "noise_seed": NOISE_SEED,
+        "roi_voxels": int(roi.sum()),
+        "outside_mask_pct": outside_mask_pct,
+        "runs": runs,
+    }
+    dest = out / "ssim_mask_split.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return _payload("ssimsplit", root, checks, extra={"report": str(dest)})
 
 
 def build_mdshare(root: Path, out: Path) -> dict:
@@ -1145,6 +1247,7 @@ def run_gate(stage: str, root: Path, out: Path) -> dict:
         "directions": build_directions,
         "mdshare": build_mdshare,
         "bias": build_bias,
+        "ssimsplit": build_ssimsplit,
     }
     payload = builders[stage](root, out)
     dest = out / "gates" / f"{stage}.json"
@@ -1169,6 +1272,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "directions",
             "mdshare",
             "bias",
+            "ssimsplit",
         ),
     )
     parser.add_argument("--root", type=Path, default=Path("."))
