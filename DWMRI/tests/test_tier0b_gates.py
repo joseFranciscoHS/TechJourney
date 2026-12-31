@@ -1,6 +1,7 @@
 """Gates for Tier 0b waves: protocol, seed, arrays, and the last registry line."""
 
 import ast
+import csv
 import io
 import json
 import tarfile
@@ -10,9 +11,13 @@ import numpy as np
 import pytest
 
 from paper_eval.dbrain_dti_rows import Reference, load_inventory, load_reference
-from paper_eval.tier0b_batch import EXPECTED_PASSES, NOISE_SEED
+from paper_eval.tier0b_batch import EXPECTED_PASSES, NOISE_SEED, REPLICATE_SEEDS
 from paper_eval.tier0b_gates import (
+    BIAS_ARMS,
+    BIAS_REFERENCES,
     ROI_VOXELS,
+    _hybrid_array_candidates,
+    build_bias,
     check_array,
     check_directions,
     check_driver_jobs,
@@ -22,9 +27,11 @@ from paper_eval.tier0b_gates import (
     check_supervised_gap,
     check_tgz,
     expected_passes,
+    intensity_bias,
     load_registry,
     main,
     nonpositive_share,
+    published_metrics,
     seed_from_job_id,
 )
 from utils.data import invert_normalization
@@ -367,6 +374,24 @@ def test_nonpositive_share():
     assert nonpositive_share(dwi01, md_error, roi) == (1, 0.5)
 
 
+def test_seed_replicate_arrays_are_found(tmp_path):
+    row_id = "drcnet_seq_k16_seed91031"
+    path = (
+        tmp_path
+        / "tmp"
+        / "tier0b"
+        / "seeds"
+        / "arrays"
+        / row_id
+        / f"denoised_{row_id}.npy"
+    )
+    path.parent.mkdir(parents=True)
+    np.save(path, np.zeros((1,)))
+    candidates = _hybrid_array_candidates(tmp_path, row_id)
+    assert path in candidates
+    assert any(item.is_file() for item in candidates)
+
+
 def test_seed_job_id_keeps_the_training_seed():
     assert seed_from_job_id("drcnet_seq_k16_seed91031") == 91031
     entry = _entry(
@@ -417,6 +442,217 @@ def test_tgz_with_npy_fails(tmp_path):
     good = tmp_path / "good.tgz"
     _tar(good, "gates/smoke.json", b"{}")
     assert all(item.level != "FAIL" for item in check_tgz(good))
+
+
+def _checkerboard(shape):
+    return np.where(
+        np.indices(shape).sum(axis=0) % 2, 0.1, -0.1
+    )  # zero mean, even axes
+
+
+@pytest.mark.parametrize("offset", [0.05, -0.05])
+def test_intensity_bias_splits_mse(offset):
+    gt = np.full((4, 4, 2, 6), 0.5)
+    got = intensity_bias(
+        gt + offset + _checkerboard(gt.shape), gt, np.ones((4, 4, 2), bool)
+    )
+    assert got["bias"] == pytest.approx(offset, abs=1e-9)
+    assert got["mse_roi"] == pytest.approx(0.05**2 + 0.1**2, abs=1e-9)
+    assert got["bias_share"] == pytest.approx(0.2, abs=1e-9)
+
+
+def test_intensity_bias_uses_clip_and_roi():
+    gt = np.full((4, 4, 2, 6), 0.5)
+    gt[0, 0, 0, 0] = 1.0
+    roi = np.ones((4, 4, 2), bool)
+    roi[3, 3, 1] = False
+    arm = gt + 0.05
+    arm[0, 0, 0, 0] = 1.5  # clips to 1.0: no error there
+    arm[3, 3, 1] = 9.0  # outside the ROI
+    n = int(roi.sum()) * 6
+    assert intensity_bias(arm, gt, roi)["bias"] == pytest.approx(0.05 * (n - 1) / n)
+
+
+def test_intensity_bias_rejects_other_layouts():
+    gt = np.full((4, 4, 2, 6), 0.5)
+    roi = np.ones((4, 4, 2), bool)
+    with pytest.raises(ValueError, match="bias_shape_mismatch"):
+        intensity_bias(np.transpose(gt, (2, 3, 0, 1)), gt, roi)
+    with pytest.raises(ValueError, match="bias_shape_mismatch"):
+        intensity_bias(gt, gt, np.ones((4, 4, 2, 6), bool))
+
+
+def test_published_metrics_reads_clip():
+    table = {
+        "drcnet_rgs_k16_s010": {
+            "psnr_roi": "26.16",
+            "ssim_roi": "0.486",
+            "fa_mae": "0.036",
+        }
+    }
+    registry = {
+        "drcnet_seq_k16_seed91031": {
+            "image_metrics": {
+                "variants": {
+                    "clip": {"roi": {"psnr": 24.64, "ssim": 0.48}},
+                    "rescale_per_volume": {"roi": {"psnr": 26.0, "ssim": 0.50}},
+                }
+            },
+            "dti_metrics": {"fa_mae": 0.043},
+        }
+    }
+    assert published_metrics("drcnet_rgs_k16_s010", table, registry) == {
+        "psnr_roi": 26.16,
+        "ssim_roi": 0.486,
+        "fa_mae": 0.036,
+    }
+    got = published_metrics("drcnet_seq_k16_seed91031", table, registry)
+    assert got == {"psnr_roi": 24.64, "ssim_roi": 0.48, "fa_mae": 0.043}
+
+
+def test_bias_stage_flags_a_wrong_array(tmp_path, monkeypatch):
+    gt = np.full((4, 4, 2, 6), 0.5, dtype=np.float64)
+    gt_full = np.concatenate([np.full((4, 4, 2, 2), 0.8), gt], axis=-1)
+    roi = np.ones((4, 4, 2), bool)
+    arm = gt + 0.05
+    psnr = intensity_bias(arm, gt, roi)["psnr_roi"]
+
+    class Ref:
+        gt_full01 = gt_full
+        nb0 = 2
+        roi_threshold = 0.02
+
+    table_ids = list(BIAS_REFERENCES) + [base for _, _, base in BIAS_ARMS]
+    table_rows = [
+        {
+            "id": row_id,
+            "psnr_roi": str(psnr + (0.01 if row_id == "p2s_s010" else 0.0)),
+            "ssim_roi": "0.5",
+            "fa_mae": "0.04",
+        }
+        for row_id in table_ids
+    ]
+    registry = {
+        f"{base}_seed{seed}": {
+            "image_metrics": {
+                "variants": {"clip": {"roi": {"psnr": psnr, "ssim": 0.5}}}
+            },
+            "dti_metrics": {"fa_mae": 0.04},
+        }
+        for _, _, base in BIAS_ARMS
+        for seed in REPLICATE_SEEDS
+    }
+    monkeypatch.setattr(
+        "paper_eval.tier0b_gates.load_inventory",
+        lambda path: {"reference": {"roi_voxels": int(roi.sum())}},
+    )
+    monkeypatch.setattr(
+        "paper_eval.tier0b_gates.load_reference", lambda cfg, root: Ref()
+    )
+    monkeypatch.setattr(
+        "paper_eval.tier0b_gates.load_audit_dwi01",
+        lambda row_id, sigma, root, ref, ref_cfg: arm,
+    )
+    monkeypatch.setattr("paper_eval.tier0b_gates._table_rows", lambda root: table_rows)
+    monkeypatch.setattr("paper_eval.tier0b_gates.load_registry", lambda path: registry)
+    payload = build_bias(tmp_path, tmp_path)
+    failed = [item for item in payload["checks"] if item["level"] == "FAIL"]
+    assert [item["row"] for item in failed] == ["p2s_s010"]
+    assert payload["counts"]["FAIL"] == 1
+    assert payload["counts"]["PASS"] == 16
+    report = json.loads((tmp_path / "intensity_bias.json").read_text(encoding="utf-8"))
+    assert len(report["runs"]) == 12
+    assert len(report["references"]) == 5
+
+
+MEASURED_BIAS = {  # read-only run of 2026-12-30
+    "noisy_s010": 0.0233,
+    "drcnet_rgs_k16_s010": 0.0233,
+    "drcnet_seq_k16": 0.0231,
+    "restormer_rgs_k16_s010": 0.0326,
+    "restormer_seq_k16": 0.0332,
+    "restormer_rgs_k16_s010_seed91031": 0.0272,
+    "restormer_rgs_k16_s010_seed91041": 0.0653,
+}
+
+
+def test_versioned_bias_report():
+    path = ROOT / "experiments" / "tier0b_results" / "intensity_bias.json"
+    if not path.is_file():
+        raise AssertionError("intensity_bias.json is missing")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    table = {
+        row["id"]: row
+        for row in csv.DictReader(
+            (ROOT / "experiments" / "tier0b_results" / "dbrain_v2_table.csv").open(
+                encoding="utf-8"
+            )
+        )
+    }
+    registry = load_registry(
+        ROOT / "experiments" / "tier0b_results" / "seed_registry.jsonl"
+    )
+    runs = report["runs"]
+    refs = report["references"]
+    assert len(runs) == 12
+    assert len(refs) == 5
+    assert report["roi_voxels"] == ROI_VOXELS
+    keys = {(row["backbone"], row["sampling"], int(row["seed"])) for row in runs}
+    assert keys == {
+        (backbone, sampling, seed)
+        for backbone, sampling, _ in BIAS_ARMS
+        for seed in (NOISE_SEED, *REPLICATE_SEEDS)
+    }
+    floor = report["noise_floor_bias"]
+    assert floor == pytest.approx(refs[0]["bias"], abs=1e-12)
+    by_id = {row["id"]: row for row in refs + runs}
+    for row in refs + runs:
+        want = published_metrics(row["id"], table, registry)
+        assert row["psnr_roi"] == pytest.approx(want["psnr_roi"], abs=1e-12)
+        assert row["ssim_roi"] == pytest.approx(want["ssim_roi"], abs=1e-12)
+        assert row["fa_mae"] == pytest.approx(want["fa_mae"], abs=1e-12)
+        assert row["excess_bias"] == pytest.approx(row["bias"] - floor, abs=1e-12)
+    for row_id, bias in MEASURED_BIAS.items():
+        assert by_id[row_id]["bias"] == pytest.approx(bias, abs=1e-4)
+
+
+@pytest.mark.skipif(
+    __import__("os").environ.get("DWMRI_REAL_DATA") != "1",
+    reason="set DWMRI_REAL_DATA=1",
+)
+def test_noise_floor_is_rician():
+    from scipy.special import ive
+
+    from paper_eval.dbrain_image_rows import noisy_dwi01
+    from utils.eval_protocol import compute_roi_mask
+
+    path = ROOT / "experiments" / "tier0b_results" / "intensity_bias.json"
+    nii = ROOT / "dbrain" / "D_BRAIN_b2500_6_60_14_HCP_nless.nii"
+    if not path.is_file() or not nii.is_file():
+        pytest.skip("bias report or real dbrain volume is missing")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    inv = load_inventory(ROOT / "experiments" / "dbrain_dti_rows.yaml")
+    ref = load_reference(inv["reference"], ROOT)
+    gt01 = np.asarray(ref.gt_full01[..., ref.nb0 :])
+    roi = compute_roi_mask(gt01, ref.roi_threshold)
+    clean = gt01[roi].astype(np.float64)
+    sigma = float(report["sigma"])
+    scaled = clean * clean / (2.0 * sigma * sigma)
+    rice = (
+        sigma
+        * np.sqrt(np.pi / 2.0)
+        * ((1.0 + scaled) * ive(0, scaled / 2.0) + scaled * ive(1, scaled / 2.0))
+    )
+    theoretical = float((rice - clean).mean())
+    noisy = noisy_dwi01(
+        ref,
+        sigma,
+        seed=NOISE_SEED,
+        noise_type=str(inv["reference"].get("noise_type", "rician")),
+    )
+    measured = intensity_bias(noisy, gt01, roi)["bias"]
+    assert abs(theoretical - report["noise_floor_bias"]) < 5e-4
+    assert abs(measured - report["noise_floor_bias"]) < 5e-4
 
 
 def test_cli_writes_json_and_exit_code(tmp_path):

@@ -35,6 +35,7 @@ from paper_eval.tier0b_batch import (
     INVENTORY,
     MDS2S_SIGMAS,
     NOISE_SEED,
+    REPLICATE_SEEDS,
     SMOKE_ROWS,
     array_path,
     build_wave,
@@ -849,6 +850,7 @@ def _hybrid_array_candidates(root: Path, row_id: str) -> List[Path]:
         root / "tmp" / "tier0b" / "edge_arrays" / row_id / name,
         root / "tmp" / "tier0b" / "infer" / "arrays" / row_id / name,
         root / "tmp" / "tier0b" / "retrain" / "arrays" / row_id / name,
+        root / "tmp" / "tier0b" / "seeds" / "arrays" / row_id / name,
         LIGHTNING_L4_ROOT / "infer" / "arrays" / row_id / name,
         LIGHTNING_L4_ROOT / "retrain" / "arrays" / row_id / name,
     ]
@@ -954,6 +956,112 @@ def build_directions(root: Path, out: Path) -> dict:
     return _payload("directions", root, checks, extra={"report": str(dest)})
 
 
+BIAS_ARMS = (
+    ("DRCNet", "rgs", "drcnet_rgs_k16_s010"),
+    ("DRCNet", "sequential", "drcnet_seq_k16"),
+    ("Restormer", "rgs", "restormer_rgs_k16_s010"),
+    ("Restormer", "sequential", "restormer_seq_k16"),
+)
+BIAS_REFERENCES = (  # the noisy input goes first: its bias is the noise floor
+    "noisy_s010",
+    "p2s_s010",
+    "mppca_s010",
+    "mds2s_s010",
+    "drcnet_supervised_s010",
+)
+BIAS_SIGMA = 0.10
+PSNR_MATCH_DB = 1e-3
+# TODO: tech debt — noise floor measured on one noise draw and one sigma
+BIAS_DEFINITION = (
+    "bias is the mean of clip(pred)-clean over Omega_ROI^eval; "
+    "bias_share is bias**2 / mse_roi; excess_bias is bias minus the noisy-input floor"
+)
+
+
+def intensity_bias(dwi01, gt01, roi):
+    """Signed mean ROI error after clip. MSE = bias**2 + variance of the error."""
+    if dwi01.shape != gt01.shape or roi.shape != gt01.shape[:3]:
+        raise ValueError(f"bias_shape_mismatch {dwi01.shape} {gt01.shape} {roi.shape}")
+    clean = gt01[roi].astype(np.float64)  # (n_roi, n_directions)
+    error = np.clip(dwi01[roi].astype(np.float64), 0.0, 1.0) - clean  # > 0: too bright
+    mse, bias = float(np.mean(error**2)), float(error.mean())
+    by_direction = error.mean(axis=0)
+    return {
+        "bias": bias,
+        "bias_share": bias**2 / mse,
+        "bias_direction_min": float(by_direction.min()),
+        "bias_direction_max": float(by_direction.max()),
+        "mse_roi": mse,
+        "psnr_roi": float(10 * np.log10(clean.max() ** 2 / mse)),
+    }
+
+
+def published_metrics(row_id, table, registry):
+    """Metrics already in the paper sources: main CSV, or registry for replicates."""
+    if row_id in table:
+        return {k: float(table[row_id][k]) for k in ("psnr_roi", "ssim_roi", "fa_mae")}
+    entry = registry[row_id]
+    roi = entry["image_metrics"]["variants"]["clip"]["roi"]  # never rescale_per_volume
+    return {
+        "psnr_roi": float(roi["psnr"]),
+        "ssim_roi": float(roi["ssim"]),
+        "fa_mae": float(entry["dti_metrics"]["fa_mae"]),
+    }
+
+
+def build_bias(root: Path, out: Path) -> dict:
+    """ROI intensity bias for the 12 seed runs and five reference rows.
+
+    Missing arrays raise FileNotFoundError and leave no partial report.
+    """
+    inv = load_inventory(root / INVENTORY)
+    ref = load_reference(inv["reference"], root)
+    gt01 = np.asarray(ref.gt_full01[..., ref.nb0 :])
+    roi = compute_roi_mask(gt01, ref.roi_threshold)
+    table = {row["id"]: row for row in _table_rows(root)}
+    registry = load_registry(
+        root / "experiments" / "tier0b_results" / "seed_registry.jsonl"
+    )
+    checks: List[Check] = []
+
+    def measure(row_id: str) -> dict:
+        dwi01 = load_audit_dwi01(row_id, BIAS_SIGMA, root, ref, inv["reference"])
+        got = intensity_bias(dwi01, gt01, roi)
+        want = published_metrics(row_id, table, registry)
+        gap = abs(got["psnr_roi"] - want["psnr_roi"])
+        level = "PASS" if gap <= PSNR_MATCH_DB else "FAIL"
+        checks.append(Check(row_id, "psnr_roi_matches", level, f"{gap:.2e} dB"))
+        del dwi01
+        gc.collect()
+        return {"id": row_id, **got, **want}  # published values win
+
+    references = [measure(row_id) for row_id in BIAS_REFERENCES]
+    floor = references[0]["bias"]
+    runs = [
+        {"backbone": backbone, "sampling": sampling, "seed": seed, **measure(row_id)}
+        for backbone, sampling, base in BIAS_ARMS
+        for seed, row_id in [
+            (NOISE_SEED, base),  # the primary training seed equals the noise seed
+            *((s, f"{base}_seed{s}") for s in REPLICATE_SEEDS),
+        ]
+    ]
+    for row in references + runs:
+        row["excess_bias"] = row["bias"] - floor
+    report = {
+        "definition": BIAS_DEFINITION,
+        "sigma": BIAS_SIGMA,
+        "noise_seed": NOISE_SEED,
+        "roi_voxels": int(roi.sum()),
+        "noise_floor_bias": floor,
+        "references": references,
+        "runs": runs,
+    }
+    dest = out / "intensity_bias.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return _payload("bias", root, checks, extra={"report": str(dest)})
+
+
 def build_mdshare(root: Path, out: Path) -> dict:
     """MD error share of voxels with a native DWI <= 0, for MD-S2S and supervised Restormer."""
     inv = load_inventory(root / INVENTORY)
@@ -1036,6 +1144,7 @@ def run_gate(stage: str, root: Path, out: Path) -> dict:
         "post": build_post,
         "directions": build_directions,
         "mdshare": build_mdshare,
+        "bias": build_bias,
     }
     payload = builders[stage](root, out)
     dest = out / "gates" / f"{stage}.json"
@@ -1059,6 +1168,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "post",
             "directions",
             "mdshare",
+            "bias",
         ),
     )
     parser.add_argument("--root", type=Path, default=Path("."))

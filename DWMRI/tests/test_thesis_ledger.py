@@ -108,6 +108,14 @@ def test_pdf_waits_for_1a():
         assert PDF_HOLD not in snapshot
 
 
+def test_1b_links_its_report():
+    text = LEDGER.read_text()
+    state, body = _tier1_batches(text)["b"]
+    if state == "x":
+        assert "intensity_bias.json" in body
+        assert (RESULTS / "intensity_bias.json").is_file()
+
+
 def test_evaluation4_matches_sources():
     table = {row["id"]: row for row in _csv_rows("dbrain_v2_table.csv")}
     p2s = float(table["p2s_s010"]["psnr_roi"])
