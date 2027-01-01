@@ -5,7 +5,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from itertools import product
-from typing import Dict, List
+from typing import Dict, List, Sequence
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,49 @@ def _python_module_for_arch(arch: str) -> str:
     raise ValueError(f"Unsupported architecture: {arch}")
 
 
+def build_command(
+    *,
+    architecture,
+    dataset,
+    checkpoint,
+    output_root,
+    registry_path,
+    point,
+    config_path=None,
+    extra_overrides: Sequence[str] = (),
+):
+    prefix = f"{dataset}."
+    bad = [item for item in extra_overrides if not item.startswith(prefix)]
+    if bad:
+        raise ValueError(f"override_without_dataset_prefix {bad} expected={prefix}")
+    point_root = os.path.join(output_root, f"ctx{point.n_context}_pred{point.n_preds}")
+    cmd = [
+        sys.executable,
+        "-m",
+        _python_module_for_arch(architecture),
+        "--dataset",
+        dataset,
+        "--skip-train",
+        "--no-images",
+        "--no-wandb",
+        "--checkpoint",
+        checkpoint,
+        "--output-root",
+        point_root,
+        "--registry-path",
+        registry_path,
+        "--set",
+        f"{prefix}reconstruct.n_context_samples={point.n_context}",
+        "--set",
+        f"{prefix}reconstruct.n_preds={point.n_preds}",
+    ]
+    if config_path:
+        cmd += ["--config", config_path]
+    for item in extra_overrides:
+        cmd += ["--set", item]
+    return cmd
+
+
 def run_grid(
     *,
     architecture: str,
@@ -34,35 +77,20 @@ def run_grid(
     config_path: str | None,
     extra_overrides: List[str],
 ) -> List[Dict[str, int]]:
-    module = _python_module_for_arch(architecture)
     os.makedirs(os.path.dirname(registry_path), exist_ok=True)
     runs: List[Dict[str, int]] = []
     for n_context, n_preds in product(n_context_values, n_preds_values):
         point = GridPoint(n_context=n_context, n_preds=n_preds)
-        cmd = [
-            sys.executable,
-            "-m",
-            module,
-            "--dataset",
-            dataset,
-            "--skip-train",
-            "--no-images",
-            "--no-wandb",
-            "--checkpoint",
-            checkpoint,
-            "--output-root",
-            output_root,
-            "--registry-path",
-            registry_path,
-            "--set",
-            f"reconstruct.n_context_samples={point.n_context}",
-            "--set",
-            f"reconstruct.n_preds={point.n_preds}",
-        ]
-        if config_path:
-            cmd.extend(["--config", config_path])
-        for override in extra_overrides:
-            cmd.extend(["--set", override])
+        cmd = build_command(
+            architecture=architecture,
+            dataset=dataset,
+            checkpoint=checkpoint,
+            output_root=output_root,
+            registry_path=registry_path,
+            point=point,
+            config_path=config_path,
+            extra_overrides=extra_overrides,
+        )
         subprocess.run(cmd, check=True)
         runs.append({"n_context": point.n_context, "n_preds": point.n_preds})
     return runs
@@ -87,7 +115,7 @@ def main():
         dest="overrides",
         action="append",
         default=[],
-        help="Extra overrides like reconstruct.mask_p=0.3",
+        help="Extra overrides like dbrain.reconstruct.mask_p=0.3",
     )
     args = parser.parse_args()
     runs = run_grid(

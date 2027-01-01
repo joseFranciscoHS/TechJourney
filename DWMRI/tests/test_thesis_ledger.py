@@ -138,6 +138,18 @@ def test_1p_links_its_report():
         assert plan.is_file()
 
 
+def test_1d_links_its_plan():
+    text = LEDGER.read_text()
+    state, body = _tier1_batches(text)["d"]
+    if state == "x":
+        assert "54" in body
+        assert "inference_variants" in body
+        assert "tier_1d_manifest_seguro" in body
+        plan = ROOT / ".cursor" / "plans" / "tier_1d_manifest_seguro_767c9720.plan.md"
+        assert plan.is_file()
+        assert "Tier 1d" in text.split("## Changelog", 1)[1]
+
+
 def test_evaluation4_matches_sources():
     table = {row["id"]: row for row in _csv_rows("dbrain_v2_table.csv")}
     p2s = float(table["p2s_s010"]["psnr_roi"])

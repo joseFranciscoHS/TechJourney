@@ -115,78 +115,9 @@ Todos los comandos se corren desde la raiz de `DWMRI/`.
   - Comando de corrida:
   - `python experiments/driver.py --manifest experiments/paper_manifest_final.yaml --exp-id paper_final --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY" --resume --retry-failed --fail-fast`
 
-### 2.6 Sensibilidad a n_context D-Brain (check individual por valor)
+### 2.6–2.8 Sensibilidad a n_context / n_preds e inferencia D-Brain
 
-- [ ] `job_id: drcnet_dbrain_ncontext_1_ablation` (`n_context=1`)
-- [ ] `job_id: drcnet_dbrain_ncontext_3_ablation` (`n_context=3`)
-- [ ] `job_id: drcnet_dbrain_ncontext_5_ablation` (`n_context=5`)
-- [ ] `job_id: drcnet_dbrain_ncontext_12_ablation` (`n_context=12`)
-- [ ] `job_id: drcnet_dbrain_ncontext_24_ablation` (`n_context=24`)
-- [ ] `job_id: drcnet_dbrain_ncontext_48_ablation` (`n_context=48`)
-- [ ] `job_id: restormer_dbrain_ncontext_1_ablation` (`n_context=1`)
-- [ ] `job_id: restormer_dbrain_ncontext_3_ablation` (`n_context=3`)
-- [ ] `job_id: restormer_dbrain_ncontext_5_ablation` (`n_context=5`)
-- [ ] `job_id: restormer_dbrain_ncontext_12_ablation` (`n_context=12`)
-- [ ] `job_id: restormer_dbrain_ncontext_24_ablation` (`n_context=24`)
-- [ ] `job_id: restormer_dbrain_ncontext_48_ablation` (`n_context=48`)
-  - Comando de corrida:
-  - `python experiments/driver.py --manifest experiments/paper_manifest_final.yaml --exp-id paper_final --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY" --resume --retry-failed --fail-fast`
-
-### 2.7 Sensibilidad a n_preds D-Brain (check individual por valor)
-
-- [ ] `job_id: drcnet_dbrain_npreds_1_ablation` (`n_preds=1`)
-- [ ] `job_id: drcnet_dbrain_npreds_3_ablation` (`n_preds=3`)
-- [ ] `job_id: drcnet_dbrain_npreds_5_ablation` (`n_preds=5`)
-- [ ] `job_id: drcnet_dbrain_npreds_10_ablation` (`n_preds=10`)
-- [ ] `job_id: drcnet_dbrain_npreds_15_ablation` (`n_preds=15`)
-- [ ] `job_id: drcnet_dbrain_npreds_20_ablation` (`n_preds=20`)
-- [ ] `job_id: restormer_dbrain_npreds_1_ablation` (`n_preds=1`)
-- [ ] `job_id: restormer_dbrain_npreds_3_ablation` (`n_preds=3`)
-- [ ] `job_id: restormer_dbrain_npreds_5_ablation` (`n_preds=5`)
-- [ ] `job_id: restormer_dbrain_npreds_10_ablation` (`n_preds=10`)
-- [ ] `job_id: restormer_dbrain_npreds_15_ablation` (`n_preds=15`)
-- [ ] `job_id: restormer_dbrain_npreds_20_ablation` (`n_preds=20`)
-  - Comando de corrida:
-  - `python experiments/driver.py --manifest experiments/paper_manifest_final.yaml --exp-id paper_final --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY" --resume --retry-failed --fail-fast`
-
-### 2.8 Inferencia y analisis D-Brain (plan seccion 5; requiere checkpoints K16 sigma 0.1)
-
-- [ ] `job_id: drcnet_dbrain_arch_compare_parity_final`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --no-wandb --set dbrain.train.seed=91021 --set dbrain.train.reproducible=true --set dbrain.data.shell_sampling_mode=rgs --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.target_channel=15 --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --set dbrain.reconstruct.metrics_roi_threshold=0.02 --set dbrain.reconstruct.rescale_to_01=true --set dbrain.reconstruct.rescale_mode=per_volume --set dbrain.reconstruct.clip_to_range=true --set dbrain.reconstruct.compute_dti=true --exp-id paper_final --job-id drcnet_dbrain_arch_compare_parity_final --recipe architecture_parity --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_arch_compare_parity_final`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --no-wandb --set dbrain.train.seed=91021 --set dbrain.train.reproducible=true --set dbrain.data.shell_sampling_mode=rgs --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.target_channel=15 --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --set dbrain.reconstruct.metrics_roi_threshold=0.02 --set dbrain.reconstruct.rescale_to_01=true --set dbrain.reconstruct.rescale_mode=per_volume --set dbrain.reconstruct.clip_to_range=true --set dbrain.reconstruct.compute_dti=true --exp-id paper_final --job-id restormer_dbrain_arch_compare_parity_final --recipe architecture_parity --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: drcnet_dbrain_ncontext24_seed_91031_infer`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.seed=91031 --set dbrain.train.reproducible=true --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --exp-id paper_final --job-id drcnet_dbrain_ncontext24_seed_91031_infer --recipe n_context_stability --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: drcnet_dbrain_ncontext24_seed_91041_infer`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.seed=91041 --set dbrain.train.reproducible=true --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --exp-id paper_final --job-id drcnet_dbrain_ncontext24_seed_91041_infer --recipe n_context_stability --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_ncontext24_seed_91031_infer`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.seed=91031 --set dbrain.train.reproducible=true --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --exp-id paper_final --job-id restormer_dbrain_ncontext24_seed_91031_infer --recipe n_context_stability --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_ncontext24_seed_91041_infer`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.seed=91041 --set dbrain.train.reproducible=true --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --exp-id paper_final --job-id restormer_dbrain_ncontext24_seed_91041_infer --recipe n_context_stability --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: drcnet_dbrain_gap_standard_infer`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.seed=91021 --set dbrain.train.reproducible=true --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --set dbrain.reconstruct.mask_p=0.3 --exp-id paper_final --job-id drcnet_dbrain_gap_standard_infer --recipe training_inference_gap_proxy --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: drcnet_dbrain_gap_masked_proxy_infer`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.seed=91021 --set dbrain.train.reproducible=true --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --set dbrain.reconstruct.mask_p=1.0 --exp-id paper_final --job-id drcnet_dbrain_gap_masked_proxy_infer --recipe training_inference_gap_proxy --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_gap_standard_infer`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.seed=91021 --set dbrain.train.reproducible=true --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --set dbrain.reconstruct.mask_p=0.3 --exp-id paper_final --job-id restormer_dbrain_gap_standard_infer --recipe training_inference_gap_proxy --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_gap_masked_proxy_infer`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.seed=91021 --set dbrain.train.reproducible=true --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=10 --set dbrain.reconstruct.mask_p=1.0 --exp-id paper_final --job-id restormer_dbrain_gap_masked_proxy_infer --recipe training_inference_gap_proxy --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: drcnet_dbrain_inference_time_ctx5_pred5`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.reproducible=true --set dbrain.train.seed=91021 --set dbrain.reconstruct.n_context_samples=5 --set dbrain.reconstruct.n_preds=5 --exp-id paper_final --job-id drcnet_dbrain_inference_time_ctx5_pred5 --recipe inference_time_grid --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: drcnet_dbrain_inference_time_ctx12_pred10`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.reproducible=true --set dbrain.train.seed=91021 --set dbrain.reconstruct.n_context_samples=12 --set dbrain.reconstruct.n_preds=10 --exp-id paper_final --job-id drcnet_dbrain_inference_time_ctx12_pred10 --recipe inference_time_grid --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: drcnet_dbrain_inference_time_ctx24_pred12`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.reproducible=true --set dbrain.train.seed=91021 --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=12 --exp-id paper_final --job-id drcnet_dbrain_inference_time_ctx24_pred12 --recipe inference_time_grid --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: drcnet_dbrain_inference_time_ctx48_pred20`
-  - `python -m drcnet_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.reproducible=true --set dbrain.train.seed=91021 --set dbrain.reconstruct.n_context_samples=48 --set dbrain.reconstruct.n_preds=20 --exp-id paper_final --job-id drcnet_dbrain_inference_time_ctx48_pred20 --recipe inference_time_grid --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_inference_time_ctx5_pred5`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.reproducible=true --set dbrain.train.seed=91021 --set dbrain.reconstruct.n_context_samples=5 --set dbrain.reconstruct.n_preds=5 --exp-id paper_final --job-id restormer_dbrain_inference_time_ctx5_pred5 --recipe inference_time_grid --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_inference_time_ctx12_pred10`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.reproducible=true --set dbrain.train.seed=91021 --set dbrain.reconstruct.n_context_samples=12 --set dbrain.reconstruct.n_preds=10 --exp-id paper_final --job-id restormer_dbrain_inference_time_ctx12_pred10 --recipe inference_time_grid --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_inference_time_ctx24_pred12`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.reproducible=true --set dbrain.train.seed=91021 --set dbrain.reconstruct.n_context_samples=24 --set dbrain.reconstruct.n_preds=12 --exp-id paper_final --job-id restormer_dbrain_inference_time_ctx24_pred12 --recipe inference_time_grid --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
-- [ ] `job_id: restormer_dbrain_inference_time_ctx48_pred20`
-  - `python -m restormer_hybrid_rgs.run --dataset dbrain --skip-train --no-wandb --set dbrain.data.target_channel=15 --set dbrain.data.shell_gradient_volumes=60 --set dbrain.data.num_input_volumes=16 --set dbrain.data.shell_sampling_mode=rgs --set dbrain.train.subset_fraction=0.6 --set dbrain.train.reproducible=true --set dbrain.train.seed=91021 --set dbrain.reconstruct.n_context_samples=48 --set dbrain.reconstruct.n_preds=20 --exp-id paper_final --job-id restormer_dbrain_inference_time_ctx48_pred20 --recipe inference_time_grid --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY"`
+Retirados del manifest (Tier 1d). Esos jobs repetían el entrenamiento de la fila K=16 o escribían sobre su carpeta de métricas. Los promedios parciales de `N_c` y `N_p` salen de la inferencia estricta (Tier 1e–1g), cada variante con su propio `--output-root`. Las recetas retiradas están en `experiments/paper_protocol_final.yaml` (`matrix.retired_recipes`).
 
 ### 2.9 Comparación: OrientationEncoder vs FiLM Conditioning
 
@@ -335,20 +266,7 @@ Los `export_*_sigma_*` del YAML escriben bajo `$PWD/tmp/paper_final_shared_npy_s
 
 ### 4.4 Sensibilidad a n_context Stanford
 
-- [ ] `job_id: drcnet_stanford_ncontext_1_ablation`
-- [ ] `job_id: drcnet_stanford_ncontext_3_ablation`
-- [ ] `job_id: drcnet_stanford_ncontext_5_ablation`
-- [ ] `job_id: drcnet_stanford_ncontext_12_ablation`
-- [ ] `job_id: drcnet_stanford_ncontext_24_ablation`
-- [ ] `job_id: drcnet_stanford_ncontext_48_ablation`
-- [ ] `job_id: restormer_stanford_ncontext_1_ablation`
-- [ ] `job_id: restormer_stanford_ncontext_3_ablation`
-- [ ] `job_id: restormer_stanford_ncontext_5_ablation`
-- [ ] `job_id: restormer_stanford_ncontext_12_ablation`
-- [ ] `job_id: restormer_stanford_ncontext_24_ablation`
-- [ ] `job_id: restormer_stanford_ncontext_48_ablation`
-  - Comando de corrida:
-  - `python experiments/driver.py --manifest experiments/paper_manifest_final.yaml --exp-id paper_final --output-root "$PAPER_OUT" --registry-path "$PAPER_REGISTRY" --resume --retry-failed --fail-fast`
+Retirado del manifest (Tier 1d). Stanford no tiene referencia limpia, así que el barrido no medía calidad, y cada job volvía a entrenar la fila principal. No hay reemplazo.
 
 ---
 

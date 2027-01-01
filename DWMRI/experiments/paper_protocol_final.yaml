@@ -73,23 +73,21 @@ matrix:
     - "conv2d_vs_conv3d"
     - "k_sweep"
     - "mask_p_sensitivity"
-    - "n_context_sensitivity"
-    - "n_preds_sensitivity"
     - "progressive_vs_standard"
-    - "architecture_parity"
-    - "n_context_stability"
-    - "training_inference_gap_proxy"
-    - "inference_time_grid"
+  # Inference-only variants of an already trained row. They share its checkpoint
+  # and metrics directories, so they never belong in the paper manifest.
+  retired_recipes:
+    n_context_sensitivity: "D-Brain: partial averages (Tier 1e-1g). Stanford: dropped, no clean reference"
+    n_preds_sensitivity: "partial averages (Tier 1e-1g)"
+    architecture_parity: "main rows already use 192 passes"
+    n_context_stability: "training-seed replicates (tier0b_results/seed_replicates.csv)"
+    training_inference_gap_proxy: "strict inference (Tier 1e-1h)"
+    inference_time_grid: "partial averages and Pareto figure (Tier 1g, 1i)"
   sweep_coverage:
     k_sweep:
       dbrain: [5, 10, 16, 24, 30]
       stanford: [5, 10, 16, 24, 30]
     mask_p_sensitivity: [0.1, 0.2, 0.3, 0.5, 0.7]
-    n_context_sensitivity: [1, 3, 5, 12, 24, 48]
-    n_preds_sensitivity:
-      dbrain: [1, 3, 5, 10, 15, 20]
-      fixed_n_context_samples: 16
-      architectures: ["drcnet", "restormer"]
     noise_sigma_sensitivity:
       dbrain: [0.05, 0.10, 0.15, 0.20]
       methods:

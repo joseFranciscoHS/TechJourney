@@ -95,12 +95,18 @@ def set_items(cmd: Sequence[str]) -> List[str]:
     return [cmd[index + 1] for index, token in enumerate(cmd) if token == "--set"]
 
 
+def dataset_of(cmd: Sequence[str]) -> str:
+    """Dataset the runner will load. Runners default to dbrain when --dataset is absent."""
+    cmd = [str(token) for token in cmd]
+    return cmd[cmd.index("--dataset") + 1] if "--dataset" in cmd else "dbrain"
+
+
 def effective_settings(cmd: Sequence[str], src_root: Path):
     """Config the runner will see: package config.yaml plus every --set, in order."""
     package = module_of(cmd).split(".", maxsplit=1)[0]
     cfg = load_config(str(src_root / package / "config.yaml"))
     apply_overrides(cfg, set_items(cmd))
-    return cfg.dbrain
+    return cfg[dataset_of(cmd)]
 
 
 def passes_per_volume(settings) -> int:

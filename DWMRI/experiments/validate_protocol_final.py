@@ -1,8 +1,15 @@
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import yaml
+
+SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
+if str(SRC_ROOT) not in sys.path:
+    sys.path.insert(0, str(SRC_ROOT))
+
+from paper_eval.manifest_rules import inference_variants  # noqa: E402
 
 
 def _load_yaml(path: Path):
@@ -86,7 +93,6 @@ def validate(protocol_path: Path, manifest_path: Path):
     sweep_archs = [str(a) for a in sweep_cfg.get("architectures", [])]
     k_sweep_cfg = sweep_cfg.get("k_sweep", {})
     mask_values = [float(v) for v in sweep_cfg.get("mask_p_sensitivity", [])]
-    nctx_values = [int(v) for v in sweep_cfg.get("n_context_sensitivity", [])]
 
     for arch in sweep_archs:
         for dataset, k_values in k_sweep_cfg.items():
@@ -121,39 +127,12 @@ def validate(protocol_path: Path, manifest_path: Path):
                     if token not in cmd:
                         errors.append(f"{jid}:missing_token:{token}")
 
-    for arch in sweep_archs:
-        for dataset in k_sweep_cfg.keys():
-            for nctx in nctx_values:
-                jid = f"{arch}_{dataset}_ncontext_{nctx}_ablation"
-                if jid not in jobs:
-                    errors.append(f"missing_ablation_job:n_context_sensitivity:{jid}")
-                    continue
-                cmd = _command_text(jobs[jid])
-                for token in (
-                    f"{dataset}.data.shell_sampling_mode=rgs",
-                    f"{dataset}.reconstruct.n_context_samples={nctx}",
-                ):
-                    if token not in cmd:
-                        errors.append(f"{jid}:missing_token:{token}")
-
-    npreds_cfg = sweep_cfg.get("n_preds_sensitivity", {})
-    npreds_values = [int(v) for v in npreds_cfg.get("dbrain", [])]
-    npreds_archs = [str(v) for v in npreds_cfg.get("architectures", [])]
-    fixed_nctx = int(npreds_cfg.get("fixed_n_context_samples", 16))
-    for arch in npreds_archs:
-        for npreds in npreds_values:
-            jid = f"{arch}_dbrain_npreds_{npreds}_ablation"
-            if jid not in jobs:
-                errors.append(f"missing_ablation_job:n_preds_sensitivity:{jid}")
-                continue
-            cmd = _command_text(jobs[jid])
-            for token in (
-                "dbrain.data.shell_sampling_mode=rgs",
-                f"dbrain.reconstruct.n_context_samples={fixed_nctx}",
-                f"dbrain.reconstruct.n_preds={npreds}",
-            ):
-                if token not in cmd:
-                    errors.append(f"{jid}:missing_token:{token}")
+    retired = set(protocol.get("matrix", {}).get("retired_recipes", {}))
+    for jid, job in jobs.items():
+        if job.get("recipe") in retired:
+            errors.append(f"retired_recipe_present:{job['recipe']}:{jid}")
+    for jid, reason in inference_variants(jobs, SRC_ROOT).items():
+        errors.append(f"inference_variant_in_manifest:{jid}:{reason}")
 
     dbrain_seed = protocol["datasets"]["dbrain"]["seed"]
     dbrain_bvalue = int(protocol["datasets"]["dbrain"]["bvalue"])

@@ -20,13 +20,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Última actualización | 2026-12-31 (Tier 1p cerrado) |
+| Última actualización | 2027-01-01 (Tier 1d cerrado) |
 | Modalidad | Tesis por artículo (el paper es la tesis) |
-| Meta inmediata | Enviar el PDF al asesor. Siguiente batch: Tier 1d. |
+| Meta inmediata | Enviar el PDF al asesor. Siguiente batch: Tier 1e. |
 | Manuscrito | `paper/Sepulveda_dwmri_restormer.tex` (elsarticle, target `Medical Image Analysis`) |
 | Autores | Francisco Hernandez-Sepulveda, Mariano Rivera (asesor) |
 | Figuras | El manuscrito v2 dejó 22 figuras; Tier 0c las revisa y consolida a 17. |
-| Veredicto global | Tier 1a corrige las frases que las tres semillas no sostienen. El [PDF](../paper/Sepulveda_dwmri_restormer.pdf) recompilado tiene 53 páginas y no tiene referencias indefinidas. El PDF versionado anterior era del 28 de diciembre (46 páginas) y no incluía las réplicas de semilla. La ventaja de RGS sobre el muestreo secuencial no es consistente entre semillas. Con tres semillas, DRCNet supera a Patch2Self en PSNR-ROI en 1 de 3 y Restormer en 2 de 3. Tier 1b versionó el sesgo de intensidad: el piso Rician de la entrada ruidosa es +0.0233; DRCNet en 91021 queda en ese piso y las réplicas añaden exceso. Tier 1c llevó ese sesgo al manuscrito y reportó, como exploratorio, que RGS gana en SSIM-ROI en 6 de 6 pares del recorte y en 5 de 6 dentro de la máscara. Tier 1p midió SSIM dentro de la máscara en las 6 filas de `tab:3d_vs_2d`: Restormer-2D no gana (0.9237 contra 0.9239), así que su ventaja de SSIM-ROI salió del abstract y de la Discusión. Ver [Evaluación 4](#evaluación-4--2026-12-30--las-semillas-alcanzan-otras-frases-del-pdf), [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json) y [`tier0b_results/ssim_mask_split.json`](tier0b_results/ssim_mask_split.json). |
+| Veredicto global | Tier 1a corrige las frases que las tres semillas no sostienen. El [PDF](../paper/Sepulveda_dwmri_restormer.pdf) recompilado tiene 53 páginas y no tiene referencias indefinidas. El PDF versionado anterior era del 28 de diciembre (46 páginas) y no incluía las réplicas de semilla. La ventaja de RGS sobre el muestreo secuencial no es consistente entre semillas. Con tres semillas, DRCNet supera a Patch2Self en PSNR-ROI en 1 de 3 y Restormer en 2 de 3. Tier 1b versionó el sesgo de intensidad: el piso Rician de la entrada ruidosa es +0.0233; DRCNet en 91021 queda en ese piso y las réplicas añaden exceso. Tier 1c llevó ese sesgo al manuscrito y reportó, como exploratorio, que RGS gana en SSIM-ROI en 6 de 6 pares del recorte y en 5 de 6 dentro de la máscara. Tier 1p midió SSIM dentro de la máscara en las 6 filas de `tab:3d_vs_2d`: Restormer-2D no gana (0.9237 contra 0.9239), así que su ventaja de SSIM-ROI salió del abstract y de la Discusión. Tier 1d retiró del manifest 54 jobs que solo variaban la inferencia (38 habrían entrenado de nuevo y 16 habrían escrito sobre las métricas de la fila principal); el manifest queda en 94 jobs y un test impide que vuelvan. Ver [Evaluación 4](#evaluación-4--2026-12-30--las-semillas-alcanzan-otras-frases-del-pdf), [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json) y [`tier0b_results/ssim_mask_split.json`](tier0b_results/ssim_mask_split.json). |
 
 ## Próximo paso
 
@@ -41,7 +41,8 @@ Al iniciar, invoca el skill `dwmri-tesis-progreso` (modo `resume`) o lee este do
   5. **Tier 1a cerrado (2026-12-30):** frases de Patch2Self, `K` y comparaciones de una semilla corregidas. Enviar el [PDF](../paper/Sepulveda_dwmri_restormer.pdf) al asesor.
   6. **Tier 1b cerrado (2026-12-31):** sesgo de intensidad versionado en [`tier0b_results/intensity_bias.json`](tier0b_results/intensity_bias.json).
   7. **Tier 1c cerrado (2026-12-31):** el manuscrito separa el piso Rician del exceso de cada modelo y reporta SSIM-ROI en el recorte y dentro de la máscara.
-  8. **Tier 1p cerrado (2026-12-31):** SSIM dentro de la máscara de las 6 filas de `tab:3d_vs_2d`. Restormer-2D no gana dentro de la máscara; el texto sigue la regla. Siguiente: Tier 1d y el resto de Tier 1, y la propuesta S²-Hybrid (Tier 2).
+  8. **Tier 1p cerrado (2026-12-31):** SSIM dentro de la máscara de las 6 filas de `tab:3d_vs_2d`. Restormer-2D no gana dentro de la máscara; el texto sigue la regla.
+  9. **Tier 1d cerrado (2027-01-01):** 54 jobs de inferencia retirados del manifest; la regla `inference_variants` y el validador impiden que un barrido de inferencia entrene o pise métricas. Siguiente: Tier 1e y el resto de Tier 1, y la propuesta S²-Hybrid (Tier 2).
 
 ## Entorno y flujo de GPU (Lightning AI)
 
@@ -200,7 +201,7 @@ Borde secuencial ([`tier0b_results/edge_report.json`](tier0b_results/edge_report
 
 Dieciséis batches chicos, de 1a a 1p. Cada uno tiene su propio plan. Programar, correr en GPU y escribir en el paper son batches distintos. Regla fijada antes de correr: un valor de `mask_p` o de `K` es mejor que otro solo si gana en las 3 semillas. Todo Tier 1 suma unas 72 h de L4. Las horas salen de las duraciones de los registries; el costo extra de los promedios parciales no está medido.
 
-La variabilidad por semilla ya está medida para `K=16` y σ=0.10: tabla [`tier0b_results/seed_replicates.csv`](tier0b_results/seed_replicates.csv). No cubre FiLM, los modelos 2D ni los otros niveles de ruido. Los jobs `*_ncontext24_seed_*_infer` del manifest viejo no se usan.
+La variabilidad por semilla ya está medida para `K=16` y σ=0.10: tabla [`tier0b_results/seed_replicates.csv`](tier0b_results/seed_replicates.csv). No cubre FiLM, los modelos 2D ni los otros niveles de ruido. Los jobs `*_ncontext24_seed_*_infer` ya no están en el manifest.
 
 **Corregir lo que ya sabemos**
 
@@ -210,7 +211,7 @@ La variabilidad por semilla ya está medida para `K=16` y σ=0.10: tabla [`tier0
 
 **Inferencia estricta y Pareto**
 
-- [ ] **Tier 1d — Retirar jobs peligrosos del manifest.** Dónde: local. Qué: los `ncontext_*` y `npreds_*` no llevan `--skip-train`. Hecho cuando: un test impide que un barrido de inferencia entrene. Depende de: ninguna.
+- [x] **Tier 1d — Retirar jobs peligrosos del manifest.** Dónde: local. Qué: se retiraron 54 jobs de 6 recetas (`n_context_sensitivity`, `n_preds_sensitivity`, `architecture_parity`, `n_context_stability`, `training_inference_gap_proxy`, `inference_time_grid`); el manifest queda en 94 jobs. La regla `paper_eval.manifest_rules.inference_variants` marca un job que repite el entrenamiento de otro y solo cambia la inferencia. Hecho cuando: un test impide que un barrido de inferencia entrene. Depende de: ninguna. Plan: [`.cursor/plans/tier_1d_manifest_seguro_767c9720.plan.md`](../.cursor/plans/tier_1d_manifest_seguro_767c9720.plan.md). Queda abierto: `manifest_dual_regime.yaml` entrena sin supervisión los jobs que llama supervisados (`train.supervised=true` sin prefijo), y el barrido de `N_c` en Stanford no tiene reemplazo.
 - [ ] **Tier 1e — Inferencia estricta en DRCNet.** Dónde: CPU. Qué: promedio solo donde el vóxel estuvo enmascarado, más promedios parciales de `N_c` y `N_p`. Hecho cuando: el promedio completo no cambia. Depende de: ninguna.
 - [ ] **Tier 1f — Inferencia estricta en Restormer.** Dónde: CPU. Qué: lo mismo que 1e, con sus mosaicos y pesos. Hecho cuando: el promedio completo no cambia. Depende de: 1e.
 - [ ] **Tier 1g — Correr la inferencia estricta.** Dónde: Lightning (unas 5.4 h de L4). Qué: 6 checkpoints RGS, sin entrenar. Hecho cuando: se reproduce el PSNR-ROI publicado de las 6. Depende de: 1d, 1e, 1f.
@@ -359,6 +360,7 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-31 | `tier_1b_sesgo_intensidad` ([`.cursor/plans/tier_1b_sesgo_intensidad_92d331a2.plan.md`](../.cursor/plans/tier_1b_sesgo_intensidad_92d331a2.plan.md)) | Medir y versionar el sesgo de intensidad de las 12 corridas con semilla, separando el piso Rician del exceso de cada modelo | Completado |
 | 2026-12-31 | `tier_1c_sesgo_al_paper` ([`.cursor/plans/tier_1c_sesgo_al_paper_3fb41582.plan.md`](../.cursor/plans/tier_1c_sesgo_al_paper_3fb41582.plan.md)) | Llevar el sesgo de intensidad al manuscrito y reportar SSIM-ROI en el recorte y dentro de la máscara | Completado |
 | 2026-12-31 | `tier_1p_ssim_2d_3d` ([`.cursor/plans/tier_1p_ssim_2d_3d_10b5f79d.plan.md`](../.cursor/plans/tier_1p_ssim_2d_3d_10b5f79d.plan.md)) | SSIM dentro de la máscara en las 6 filas de `tab:3d_vs_2d` y ajuste de las frases de Restormer-2D y Restormer-large | Completado |
+| 2027-01-01 | `tier_1d_manifest_seguro` ([`.cursor/plans/tier_1d_manifest_seguro_767c9720.plan.md`](../.cursor/plans/tier_1d_manifest_seguro_767c9720.plan.md)) | Retirar del manifest los jobs que solo varían la inferencia y añadir la regla que impide que vuelvan | Completado |
 
 ## Changelog
 
@@ -398,3 +400,4 @@ Prerrequisito: corregir la gtab (Tier 0b).
 | 2026-12-31 | **Tier 1c cerrado.** El manuscrito separa el piso Rician (+0.0233) del exceso de cada modelo y reporta, como exploratorio, SSIM-ROI de RGS en 6 de 6 pares del recorte y 5 de 6 dentro de la máscara. Medición: [`tier0b_results/ssim_mask_split.json`](tier0b_results/ssim_mask_split.json), compuerta `ssimsplit` PASS=12 FAIL=0. PDF de 52 páginas, sin referencias indefinidas. pytest: 500 passed, 10 skipped. Siguiente: enviar el PDF al asesor y Tier 1d. |
 | 2026-12-31 | **Tier 1p añadido.** El SSIM dentro de la máscara de los modelos 2D y Restormer-large pasa de pendiente de 1c a batch propio: el abstract afirma una ventaja de Restormer-2D en SSIM-ROI con un margen de 0.0010. Solo CPU. No cambia el orden de los demás. |
 | 2026-12-31 | **Tier 1p cerrado.** SSIM dentro de la máscara versionado para las 6 filas de `tab:3d_vs_2d` en [`tier0b_results/ssim_mask_split.json`](tier0b_results/ssim_mask_split.json), compuerta `ssimsplit` PASS=16 FAIL=0. Restormer-2D no gana dentro de la máscara (0.9237 contra 0.9239); su ventaja de SSIM-ROI salió del abstract y de la Discusión. El modelo grande lidera dentro de la máscara (0.9287). PDF de 53 páginas, sin referencias indefinidas. pytest: 512 passed, 10 skipped. Siguiente: enviar el PDF al asesor y Tier 1d. |
+| 2027-01-01 | **Tier 1d cerrado.** Retirados 54 jobs de 6 recetas del manifest (quedan 94). La regla `inference_variants` y el validador rechazan un barrido de inferencia que entrene o pise las métricas de otra fila. `benchmark_inference_grid.py` aplica el prefijo del dataset y da a cada punto su propia carpeta. pytest: 524 passed, 10 skipped. Siguiente: enviar el PDF al asesor y Tier 1e. |

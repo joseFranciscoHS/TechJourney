@@ -18,6 +18,8 @@ Batch and pilot workflows for hybrid RGS runs. Manifests list shell commands; `d
 
 When adding jobs, keep command lines consistent with how `drcnet_hybrid_rgs.run` / `restormer_hybrid_rgs.run` (and 2D entrypoints) expect CLI flags.
 
+`paper_manifest_final.yaml` must not contain an inference-only variant of a row that is already trained in the same manifest: same training fingerprint, checkpoint directory, metrics directory, and `--output-root`, with a different `n_context_samples`, `n_preds`, `mask_p`, or inference seed. Such a job either trains again or overwrites the first row's metrics. `paper_eval.manifest_rules.inference_variants` and `validate_protocol_final.py` reject it. A variant is allowed only with its own `--output-root`.
+
 ## D-Brain config overrides (`--set`)
 
 Overrides apply to the **full** config **before** the `dbrain` profile is selected. To change D-Brain fields, use the **`dbrain.`** prefix, e.g. `dbrain.train.num_epochs=5`, `dbrain.data.shell_sampling_mode=sequential`, `dbrain.train.progressive.enabled=false`. Unqualified `train.*` / `data.*` can shadow or miss the profile block.
